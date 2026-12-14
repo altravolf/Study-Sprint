@@ -1,0 +1,6 @@
+{
+  "name": "SSC Sprint",
+  "description": "Ultra-fast dark-themed active recall and exam-hall speed drills for SSC CGL, CHSL, and CPO.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

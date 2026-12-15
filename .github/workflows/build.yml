@@ -18,11 +18,21 @@ jobs:
       - name: Build Debug APK
         run: |
           SETTINGS_FILE=$(find . -maxdepth 3 -name 'settings.gradle*' | head -n 1)
-          if [ -z "$SETTINGS_FILE" ]; then
-            echo "ERROR: No settings.gradle or settings.gradle.kts found. Upload extracted files, not a ZIP."
-            exit 1
-          fi
           cd "$(dirname "$SETTINGS_FILE")"
+
+          if [ ! -f "debug.keystore" ]; then
+            ALIAS=$(sed -nE "s/.*keyAlias[[:space:]]*=?[[:space:]]*['\"]([^'\"]+)['\"].*/\1/p" app/build.gradle* | head -n 1 || true)
+            SPASS=$(sed -nE "s/.*storePassword[[:space:]]*=?[[:space:]]*['\"]([^'\"]+)['\"].*/\1/p" app/build.gradle* | head -n 1 || true)
+            KPASS=$(sed -nE "s/.*keyPassword[[:space:]]*=?[[:space:]]*['\"]([^'\"]+)['\"].*/\1/p" app/build.gradle* | head -n 1 || true)
+            keytool -genkeypair -v \
+              -keystore debug.keystore \
+              -storepass "${SPASS:-android}" \
+              -alias "${ALIAS:-androiddebugkey}" \
+              -keypass "${KPASS:-android}" \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+
           if [ -f "./gradlew" ]; then
             chmod +x gradlew
             ./gradlew assembleDebug

@@ -1,0 +1,35 @@
+name: Build Debug APK
+on: [push, workflow_dispatch]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 'current'
+          validate-wrappers: false
+      - name: Build Debug APK
+        run: |
+          SETTINGS_FILE=$(find . -maxdepth 3 -name 'settings.gradle*' | head -n 1)
+          if [ -z "$SETTINGS_FILE" ]; then
+            echo "ERROR: No settings.gradle or settings.gradle.kts found. Upload extracted files, not a ZIP."
+            exit 1
+          fi
+          cd "$(dirname "$SETTINGS_FILE")"
+          if [ -f "./gradlew" ]; then
+            chmod +x gradlew
+            ./gradlew assembleDebug
+          else
+            gradle assembleDebug
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: study-sprint-apk
+          path: '**/app/build/outputs/apk/debug/*.apk'

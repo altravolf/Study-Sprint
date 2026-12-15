@@ -10,11 +10,11 @@ enum class NavSection(val label: String, val shortLabel: String) {
 }
 
 enum class Subject(val label: String, val tagline: String) {
-    QUANT("Quant", "Zero-latency algorithmic math drills"),
-    REASONING("Reasoning", "Instant spatial & letter reflexes"),
-    ENGLISH("English", "High-yield SSC PYQ trap banks"),
-    GA("General Awareness", "Active matching & chronology"),
-    FLASHCARDS("Flashcards", "Rapid-fire 3D recall decks")
+    QUANT("Quant", "CGL Arithmetic, Geometry & exam-grade math"),
+    REASONING("Reasoning", "Series, Coding, Analogy & spatial logic"),
+    ENGLISH("English", "Tier-1 & Tier-2 grammar traps & PYQs"),
+    GA("General Awareness", "Polity, History, Science & active recall"),
+    FLASHCARDS("Flashcards", "Spaced 3D flip decks & quick-skim lists")
 }
 
 enum class DrillId(
@@ -23,35 +23,47 @@ enum class DrillId(
     val subject: Subject,
     val badge: String
 ) {
-    CALC_CORE(
-        title = "Calculation Core",
-        subtitle = "Squares 1–40, Cubes 1–25, Tables 12–29, Triplets",
+    QUANT_PYQ(
+        title = "CGL Arithmetic & Geometry PYQs",
+        subtitle = "Profit/Loss, T&W, TSD, CI–SI, Ratio & Circle theorems",
         subject = Subject.QUANT,
-        badge = "ALGO"
+        badge = "PYQ"
+    ),
+    CALC_CORE(
+        title = "Calculation Core (Exam Grade)",
+        subtitle = "Squares 13–40, Cubes 6–25, Tables 13–29, Triplets",
+        subject = Subject.QUANT,
+        badge = "MATH"
     ),
     FRACTION_PERCENT(
-        title = "Fraction ↔ % Sprint",
-        subtitle = "SSC fractions & successive % changes",
+        title = "Fraction ↔ % & Successive",
+        subtitle = "High-yield SSC fractions (1/7..1/19) & successive traps",
         subject = Subject.QUANT,
-        badge = "ALGO"
+        badge = "MATH"
     ),
     ALGEBRA_TRIG(
-        title = "Algebra & Trig Reflexes",
-        subtitle = "x ± 1/x identities & standard trig table",
+        title = "Algebra & Trig Identities",
+        subtitle = "x ± 1/x powers, a³+b³+c³, Trig table & complements",
         subject = Subject.QUANT,
-        badge = "ALGO"
+        badge = "FORM"
     ),
     DIVISIBILITY_BLITZ(
-        title = "Divisibility Blitz",
-        subtitle = "5–7 digit YES/NO checks for 7, 8, 9, 11, 72, 88",
+        title = "Divisibility Rules (7–99)",
+        subtitle = "5–7 digit checks for 7, 8, 9, 11, 72, 88, 99",
         subject = Subject.QUANT,
         badge = "Y / N"
     ),
+    REASONING_PYQ(
+        title = "Series, Coding & Analogy PYQs",
+        subtitle = "Number Series, Coding-Decoding, Analogy & Odd-One-Out",
+        subject = Subject.REASONING,
+        badge = "PYQ"
+    ),
     ALPHABET_RANK(
         title = "Alphabet Rank & Opposites",
-        subtitle = "Forward, Reverse, Opposite Pairs & Mixed",
+        subtitle = "EJOTY forward, reverse ranks & opposite pairs",
         subject = Subject.REASONING,
-        badge = "ALGO"
+        badge = "DRILL"
     ),
     OPEN_DICE(
         title = "Open Dice / Cube Net",
@@ -59,22 +71,34 @@ enum class DrillId(
         subject = Subject.REASONING,
         badge = "VISUAL"
     ),
-    SPELLING_TRAP(
-        title = "Spelling Trap Blitz",
-        subtitle = "50 classic SSC CGL/CHSL repeat traps",
+    ERROR_SPOTTING(
+        title = "Error Spotting & Grammar PYQs",
+        subtitle = "40 CGL Tier-1/2 traps: Inversion, Conditionals, SVA",
         subject = Subject.ENGLISH,
         badge = "PYQ"
     ),
     PREPOSITION_CLOZE(
         title = "Preposition & Phrasal Cloze",
-        subtitle = "50 fixed prepositions & phrasal verb fills",
+        subtitle = "50 fixed prepositions & phrasal verb exam traps",
         subject = Subject.ENGLISH,
         badge = "PYQ"
     ),
     VOICE_NARRATION(
-        title = "Voice & Narration Shift",
-        subtitle = "45 verb/tense conversion elimination drills",
+        title = "Voice & Narration Verb-Shift",
+        subtitle = "45 tense-shift elimination drills for Tier-2 speed",
         subject = Subject.ENGLISH,
+        badge = "PYQ"
+    ),
+    SPELLING_TRAP(
+        title = "Spelling Trap Blitz",
+        subtitle = "50 classic SSC CGL/CHSL repeat spelling traps",
+        subject = Subject.ENGLISH,
+        badge = "PYQ"
+    ),
+    GA_PYQ(
+        title = "SSC GA PYQ Rapid-Fire",
+        subtitle = "50 repeated Polity, History, Science & Econ PYQs",
+        subject = Subject.GA,
         badge = "PYQ"
     ),
     MATCH_PAIR_BOARD(
@@ -90,17 +114,22 @@ enum class DrillId(
         badge = "ORDER"
     ),
     FLASHCARD_DECK(
-        title = "High-Yield Flip Deck",
-        subtitle = "Idioms, OWS, Vocab, Static GK + JSON Import",
+        title = "Smart 3D Flip Deck",
+        subtitle = "Idioms, OWS, Vocab, Static GK + Spaced Mastery",
         subject = Subject.FLASHCARDS,
         badge = "3D FLIP"
     )
 }
 
+/**
+ * Calm pacing by default: OFF runs a non-punishing upward stopwatch.
+ * Optional relaxed countdowns match real SSC Tier-1 / Tier-2 pace.
+ */
 enum class SpeedTimer(val label: String, val seconds: Int?) {
-    THREE_SEC("3s", 3),
-    FIVE_SEC("5s", 5),
-    OFF("Off", null)
+    OFF("Off", null),
+    FIFTEEN_SEC("15s", 15),
+    THIRTY_SEC("30s", 30),
+    SIXTY_SEC("60s", 60)
 }
 
 data class DrillQuestion(
@@ -108,21 +137,25 @@ data class DrillQuestion(
     val prompt: String,
     val highlightText: String? = null,
     val subLabel: String? = null,
+    val examTag: String? = null,
     val options: List<String> = emptyList(),
     val correctAnswer: String,
-    val explanation: String,
+    val shortcut: String,
+    val solutionSteps: String,
     val isMonoPrompt: Boolean = false,
     val isBinary: Boolean = false,
     val supportsKeypad: Boolean = false,
     val aiTopicKey: String = prompt,
-    val aiPromptPayload: String = "$prompt -> $correctAnswer ($explanation)"
+    val aiPromptPayload: String = "$prompt -> $correctAnswer ($shortcut)"
 )
 
 data class MissedItem(
     val prompt: String,
+    val examTag: String? = null,
     val userAnswer: String,
     val correctAnswer: String,
-    val explanation: String,
+    val shortcut: String,
+    val solutionSteps: String,
     val aiKey: String,
     val aiPayload: String
 )

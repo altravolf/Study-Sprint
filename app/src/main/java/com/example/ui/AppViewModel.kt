@@ -11,6 +11,7 @@ import com.example.data.FlashcardCategory
 import com.example.data.FlashcardData
 import com.example.data.LocalStore
 import com.example.data.NavSection
+import com.example.ui.theme.AppThemeMode
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
@@ -19,6 +20,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -43,6 +45,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val _activeDrill = MutableStateFlow<DrillId?>(null)
     val activeDrill: StateFlow<DrillId?> = _activeDrill.asStateFlow()
 
+    val themeMode: StateFlow<AppThemeMode> = localStore.themeModeFlow
+        .map { raw -> runCatching { AppThemeMode.valueOf(raw) }.getOrDefault(AppThemeMode.SYSTEM) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppThemeMode.SYSTEM)
+
     val bestTimes: StateFlow<Map<DrillId, Double>> = localStore.bestTimesFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
@@ -52,6 +58,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), FlashcardData.starterCards)
 
+    val masteredFlashcardIds: StateFlow<Set<String>> = localStore.masteredFlashcardIdsFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+
     val aiCache: StateFlow<Map<String, String>> = localStore.aiCacheFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
@@ -59,6 +68,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     val hinglishState: StateFlow<HinglishUiState> = _hinglishState.asStateFlow()
 
     private var activeAiJob: Job? = null
+
+    fun setThemeMode(mode: AppThemeMode) {
+        viewModelScope.launch {
+            localStore.saveThemeMode(mode.name)
+        }
+    }
 
     fun selectSection(section: NavSection) {
         _activeDrill.value = null
@@ -79,6 +94,22 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun recordBestAvgTime(drillId: DrillId, avgSeconds: Double) {
         viewModelScope.launch {
             localStore.recordBestTime(drillId, avgSeconds)
+        }
+    }
+
+    fun markCardMastered(cardId: String, mastered: Boolean) {
+        viewModelScope.launch {
+            localStore.markCardMastered(cardId, mastered)
+        }
+    }
+
+    fun resetCategoryMastery(category: FlashcardCategory) {
+        val idsInCategory = allFlashcards.value
+            .filter { it.category == category }
+            .map { it.id }
+            .toSet()
+        viewModelScope.launch {
+            localStore.clearMasteredForIds(idsInCategory)
         }
     }
 
@@ -114,7 +145,6 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun requestHinglishTrick(itemKey: String, itemPrompt: String) {
         activeAiJob?.cancel()
         activeAiJob = viewModelScope.launch {
-            // 1. Check in-memory / DataStore cache first — never burn a second API call!
             val cached = aiCache.value[itemKey] ?: localStore.getCachedHinglish(itemKey)
             if (!cached.isNullOrBlank()) {
                 _hinglishState.value = HinglishUiState.Success(

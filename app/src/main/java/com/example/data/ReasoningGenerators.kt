@@ -33,12 +33,24 @@ object ReasoningGenerators {
         return oppositeMnemonics[first] ?: "$letter ↔ $opp (Sum = 27)"
     }
 
+    private fun nearestEjotyAnchor(rank: Int): String {
+        val anchors = listOf('E' to 5, 'J' to 10, 'O' to 15, 'T' to 20, 'Y' to 25)
+        val best = anchors.minBy { kotlin.math.abs(it.second - rank) }
+        val diff = rank - best.second
+        return when {
+            diff == 0 -> "${best.first} is direct EJOTY anchor = $rank"
+            diff > 0 -> "EJOTY anchor ${best.first}(${best.second}) + $diff = $rank"
+            else -> "EJOTY anchor ${best.first}(${best.second}) − ${-diff} = $rank"
+        }
+    }
+
     fun generateAlphabetQuestion(mode: AlphabetMode): DrillQuestion {
         val actualMode = if (mode == AlphabetMode.MIXED) {
             listOf(AlphabetMode.FORWARD, AlphabetMode.REVERSE, AlphabetMode.OPPOSITE).random()
         } else mode
 
-        val idx = Random.nextInt(26) // 0..25
+        // Skip overly trivial A, B, C, Z on forward/reverse to keep drill exam-sharp
+        val idx = if (actualMode == AlphabetMode.OPPOSITE) Random.nextInt(26) else Random.nextInt(3, 25)
         val letter = ('A' + idx)
         val forwardRank = idx + 1
         val reverseRank = 27 - forwardRank
@@ -47,13 +59,16 @@ object ReasoningGenerators {
         return when (actualMode) {
             AlphabetMode.FORWARD -> {
                 val options = rankDistractors(forwardRank)
+                val anchor = nearestEjotyAnchor(forwardRank)
                 DrillQuestion(
                     id = "alpha_fwd_$letter",
                     prompt = "$letter  →  ?",
                     subLabel = "FORWARD RANK (A=1)",
+                    examTag = "CODING SPEED",
                     options = options,
                     correctAnswer = forwardRank.toString(),
-                    explanation = "$letter is #$forwardRank in A–Z (EJOTY anchor: E=5, J=10, O=15, T=20, Y=25)",
+                    shortcut = anchor,
+                    solutionSteps = "Step 1: Use EJOTY anchors (E=5, J=10, O=15, T=20, Y=25).\nStep 2: $anchor.\nBonus: Opposite pair is ${mnemonicFor(letter)}.",
                     isMonoPrompt = true,
                     supportsKeypad = true,
                     aiTopicKey = "alpha_fwd_$letter",
@@ -66,9 +81,11 @@ object ReasoningGenerators {
                     id = "alpha_rev_$letter",
                     prompt = "$letter  →  ?",
                     subLabel = "REVERSE RANK (Z=1)",
+                    examTag = "CODING SPEED",
                     options = options,
                     correctAnswer = reverseRank.toString(),
-                    explanation = "27 − $forwardRank ($letter) = $reverseRank",
+                    shortcut = "27 − Forward($forwardRank) = $reverseRank (same as $oppositeLetter's forward rank!)",
+                    solutionSteps = "Step 1: Forward rank of $letter = $forwardRank.\nStep 2: Reverse rank = 27 − $forwardRank = $reverseRank.\nTip: Opposite letter is $oppositeLetter (${mnemonicFor(letter)}), whose forward rank is $reverseRank.",
                     isMonoPrompt = true,
                     supportsKeypad = true,
                     aiTopicKey = "alpha_rev_$letter",
@@ -87,9 +104,11 @@ object ReasoningGenerators {
                     id = "alpha_opp_$letter",
                     prompt = "$letter  ↔  ?",
                     subLabel = "OPPOSITE PAIR",
+                    examTag = "CODING SPEED",
                     options = distractors.map { it.toString() }.shuffled(),
                     correctAnswer = oppositeLetter.toString(),
-                    explanation = "${mnemonicFor(letter)} ($forwardRank + $reverseRank = 27)",
+                    shortcut = mnemonicFor(letter),
+                    solutionSteps = "Step 1: Opposite pairs always sum to 27.\nStep 2: $letter($forwardRank) + $oppositeLetter($reverseRank) = 27 → Hook: ${mnemonicFor(letter)}.",
                     isMonoPrompt = true,
                     supportsKeypad = false,
                     aiTopicKey = "alpha_opp_$letter",

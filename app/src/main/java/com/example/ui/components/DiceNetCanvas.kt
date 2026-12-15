@@ -9,23 +9,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import com.example.data.OpenDiceRound
-import com.example.ui.theme.ElectricIndigo
-import com.example.ui.theme.ElevatedSurface
-import com.example.ui.theme.EmeraldAccent
-import com.example.ui.theme.EmeraldMutedBg
-import com.example.ui.theme.IndigoMutedBg
-import com.example.ui.theme.PrimaryText
-import com.example.ui.theme.RoseAccent
-import com.example.ui.theme.RoseMutedBg
-import com.example.ui.theme.StrongBorder
-import com.example.ui.theme.SurfaceCard
+import com.example.ui.theme.SscTheme
 import kotlin.math.min
 
 @Composable
@@ -37,6 +27,7 @@ fun DiceNetCanvas(
     modifier: Modifier = Modifier
 ) {
     val template = round.template
+    val colors = SscTheme.colors
 
     Box(modifier = modifier) {
         Canvas(
@@ -80,7 +71,6 @@ fun DiceNetCanvas(
             val gap = cellSize * 0.06f
             val drawSize = cellSize - gap
 
-            // Build lookup for dashed fold creases between adjacent faces
             val coordSet = template.cells.map { it.row to it.col }.toSet()
 
             template.cells.forEach { cell ->
@@ -91,51 +81,50 @@ fun DiceNetCanvas(
                 val isSelectedWrong = revealed && selectedCellId == cell.id && !isOpposite
 
                 val fillColor = when {
-                    isTarget -> IndigoMutedBg.copy(alpha = 0.55f)
-                    revealed && isOpposite -> EmeraldMutedBg.copy(alpha = 0.65f)
-                    isSelectedWrong -> RoseMutedBg.copy(alpha = 0.65f)
-                    else -> ElevatedSurface
+                    isTarget -> colors.accentSoft
+                    revealed && isOpposite -> colors.emeraldSoft
+                    isSelectedWrong -> colors.roseSoft
+                    else -> colors.surfaceElevated
                 }
 
                 val strokeColor = when {
-                    isTarget -> ElectricIndigo
-                    revealed && isOpposite -> EmeraldAccent
-                    isSelectedWrong -> RoseAccent
-                    else -> StrongBorder
+                    isTarget -> colors.accent
+                    revealed && isOpposite -> colors.emerald
+                    isSelectedWrong -> colors.rose
+                    else -> colors.borderStrong
                 }
 
                 val strokeWidth = if (isTarget || (revealed && (isOpposite || isSelectedWrong))) {
-                    3.2f * density
+                    3.0f * density
                 } else {
-                    1.4f * density
+                    1.5f * density
                 }
 
                 drawRoundRect(
                     color = fillColor,
                     topLeft = Offset(left, top),
                     size = Size(drawSize, drawSize),
-                    cornerRadius = CornerRadius(10f * density, 10f * density)
+                    cornerRadius = CornerRadius(12f * density, 12f * density)
                 )
 
                 drawRoundRect(
                     color = strokeColor,
                     topLeft = Offset(left, top),
                     size = Size(drawSize, drawSize),
-                    cornerRadius = CornerRadius(10f * density, 10f * density),
+                    cornerRadius = CornerRadius(12f * density, 12f * density),
                     style = Stroke(width = strokeWidth)
                 )
 
-                // Draw label text centered in face
                 val label = round.labels[cell.id]
                 val textPaint = android.graphics.Paint().apply {
                     isAntiAlias = true
                     textAlign = android.graphics.Paint.Align.CENTER
                     textSize = drawSize * 0.42f
                     color = when {
-                        isTarget -> PrimaryText.toArgb()
-                        revealed && isOpposite -> EmeraldAccent.toArgb()
-                        isSelectedWrong -> RoseAccent.toArgb()
-                        else -> PrimaryText.toArgb()
+                        isTarget -> colors.accentBright.toArgb()
+                        revealed && isOpposite -> colors.emerald.toArgb()
+                        isSelectedWrong -> colors.rose.toArgb()
+                        else -> colors.textPrimary.toArgb()
                     }
                     typeface = android.graphics.Typeface.create(
                         android.graphics.Typeface.MONOSPACE,
@@ -146,13 +135,12 @@ fun DiceNetCanvas(
                 val baselineY = top + drawSize / 2f - (textPaint.descent() + textPaint.ascent()) / 2f
                 drawContext.canvas.nativeCanvas.drawText(label, centerX, baselineY, textPaint)
 
-                // Small "OPP" badge on reveal
                 if (revealed && isOpposite) {
                     val tagPaint = android.graphics.Paint().apply {
                         isAntiAlias = true
                         textAlign = android.graphics.Paint.Align.CENTER
                         textSize = drawSize * 0.16f
-                        color = EmeraldAccent.toArgb()
+                        color = colors.emerald.toArgb()
                         typeface = android.graphics.Typeface.create(
                             android.graphics.Typeface.MONOSPACE,
                             android.graphics.Typeface.BOLD
@@ -167,15 +155,15 @@ fun DiceNetCanvas(
                 }
             }
 
-            // Subtle dashed fold lines between adjacent cells
             val dashEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f)
+            val creaseColor = colors.textDim.copy(alpha = 0.45f)
             template.cells.forEach { cell ->
                 if ((cell.row to (cell.col + 1)) in coordSet) {
                     val x = originX + (cell.col + 1) * cellSize
                     val y1 = originY + cell.row * cellSize + gap * 1.8f
                     val y2 = originY + (cell.row + 1) * cellSize - gap * 1.8f
                     drawLine(
-                        color = Color(0x5571717A),
+                        color = creaseColor,
                         start = Offset(x, y1),
                         end = Offset(x, y2),
                         strokeWidth = 1.2f * density,
@@ -187,7 +175,7 @@ fun DiceNetCanvas(
                     val x1 = originX + cell.col * cellSize + gap * 1.8f
                     val x2 = originX + (cell.col + 1) * cellSize - gap * 1.8f
                     drawLine(
-                        color = Color(0x5571717A),
+                        color = creaseColor,
                         start = Offset(x1, y),
                         end = Offset(x2, y),
                         strokeWidth = 1.2f * density,
@@ -196,7 +184,6 @@ fun DiceNetCanvas(
                 }
             }
 
-            // Connecting dashed arc on reveal between target and opposite centers
             if (revealed) {
                 val targetCell = template.cells.first { it.id == round.targetCellId }
                 val oppCell = template.cells.first { it.id == round.oppositeCellId }
@@ -209,10 +196,10 @@ fun DiceNetCanvas(
                     originY + oppCell.row * cellSize + cellSize / 2f
                 )
                 drawLine(
-                    color = EmeraldAccent.copy(alpha = 0.55f),
+                    color = colors.emerald.copy(alpha = 0.65f),
                     start = tCenter,
                     end = oCenter,
-                    strokeWidth = 2.2f * density,
+                    strokeWidth = 2.4f * density,
                     pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f)
                 )
             }

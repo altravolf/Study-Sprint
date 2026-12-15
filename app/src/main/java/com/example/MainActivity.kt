@@ -7,8 +7,10 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -41,6 +43,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -60,16 +63,10 @@ import com.example.ui.screens.HomeDashboardScreen
 import com.example.ui.screens.MatchPairScreen
 import com.example.ui.screens.OpenDiceDrillScreen
 import com.example.ui.screens.StandardDrillScreen
-import com.example.ui.theme.DimText
-import com.example.ui.theme.ElectricIndigo
-import com.example.ui.theme.IndigoBright
-import com.example.ui.theme.IndigoMutedBg
-import com.example.ui.theme.InterFontFamily
-import com.example.ui.theme.ObsidianBg
-import com.example.ui.theme.PrimaryText
+import com.example.ui.theme.AppThemeMode
+import com.example.ui.theme.PlusJakartaFontFamily
 import com.example.ui.theme.SscSprintTheme
-import com.example.ui.theme.SubtleBorder
-import com.example.ui.theme.SurfaceCard
+import com.example.ui.theme.SscTheme
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -79,13 +76,44 @@ class MainActivity : ComponentActivity() {
         configureAppCheck(this, intent)
 
         enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+            statusBarStyle = SystemBarStyle.auto(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.auto(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
         )
 
         setContent {
-            SscSprintTheme {
-                SscSprintApp()
+            val viewModel: AppViewModel = viewModel()
+            val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
+            val systemDark = isSystemInDarkTheme()
+            val isDark = when (themeMode) {
+                AppThemeMode.DARK -> true
+                AppThemeMode.LIGHT -> false
+                AppThemeMode.SYSTEM -> systemDark
+            }
+
+            DisposableEffect(isDark) {
+                enableEdgeToEdge(
+                    statusBarStyle = if (isDark) {
+                        SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+                    } else {
+                        SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+                    },
+                    navigationBarStyle = if (isDark) {
+                        SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+                    } else {
+                        SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+                    }
+                )
+                onDispose {}
+            }
+
+            SscSprintTheme(darkTheme = isDark) {
+                SscSprintApp(
+                    viewModel = viewModel,
+                    isDark = isDark,
+                    onToggleTheme = {
+                        viewModel.setThemeMode(if (isDark) AppThemeMode.LIGHT else AppThemeMode.DARK)
+                    }
+                )
             }
         }
     }
@@ -93,21 +121,24 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun SscSprintApp(
-    viewModel: AppViewModel = viewModel()
+    viewModel: AppViewModel,
+    isDark: Boolean,
+    onToggleTheme: () -> Unit
 ) {
+    val colors = SscTheme.colors
     val selectedSection by viewModel.selectedSection.collectAsStateWithLifecycle()
     val activeDrill by viewModel.activeDrill.collectAsStateWithLifecycle()
     val bestTimes by viewModel.bestTimes.collectAsStateWithLifecycle()
     val allFlashcards by viewModel.allFlashcards.collectAsStateWithLifecycle()
+    val masteredFlashcardIds by viewModel.masteredFlashcardIds.collectAsStateWithLifecycle()
     val hinglishState by viewModel.hinglishState.collectAsStateWithLifecycle()
     val aiCache by viewModel.aiCache.collectAsStateWithLifecycle()
 
     if (activeDrill != null) {
-        // Fullscreen distraction-free drill arena respecting safeDrawing insets
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(ObsidianBg)
+                .background(colors.bg)
                 .windowInsetsPadding(WindowInsets.safeDrawing)
         ) {
             when (val drill = activeDrill!!) {
@@ -137,10 +168,13 @@ private fun SscSprintApp(
                 )
                 DrillId.FLASHCARD_DECK -> FlashcardScreen(
                     allCards = allFlashcards,
+                    masteredIds = masteredFlashcardIds,
                     hinglishState = hinglishState,
                     aiCache = aiCache,
                     onRequestHinglish = viewModel::requestHinglishTrick,
                     onResetHinglish = viewModel::resetHinglishState,
+                    onMarkMastered = viewModel::markCardMastered,
+                    onResetCategoryMastery = viewModel::resetCategoryMastery,
                     onAddSingleCard = viewModel::addSingleFlashcard,
                     onImportBulkJson = viewModel::importBulkFlashcards,
                     onRecordBestPace = viewModel::recordBestAvgTime,
@@ -160,11 +194,10 @@ private fun SscSprintApp(
         return
     }
 
-    // Adaptive Dashboard Shell: NavigationRail on wide screens, NavigationBar on phones
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .background(ObsidianBg)
+            .background(colors.bg)
     ) {
         val useRail = maxWidth >= 700.dp
 
@@ -175,8 +208,8 @@ private fun SscSprintApp(
                     .windowInsetsPadding(WindowInsets.safeDrawing)
             ) {
                 NavigationRail(
-                    containerColor = SurfaceCard,
-                    contentColor = PrimaryText,
+                    containerColor = colors.surface,
+                    contentColor = colors.textPrimary,
                     modifier = Modifier.fillMaxHeight()
                 ) {
                     NavSection.entries.forEach { section ->
@@ -193,40 +226,43 @@ private fun SscSprintApp(
                             label = {
                                 Text(
                                     text = section.shortLabel,
-                                    fontFamily = InterFontFamily,
+                                    fontFamily = PlusJakartaFontFamily,
                                     fontSize = 11.sp,
-                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
                                 )
                             },
                             colors = NavigationRailItemDefaults.colors(
-                                selectedIconColor = IndigoBright,
-                                selectedTextColor = PrimaryText,
-                                indicatorColor = IndigoMutedBg,
-                                unselectedIconColor = DimText,
-                                unselectedTextColor = DimText
+                                selectedIconColor = colors.accent,
+                                selectedTextColor = colors.textPrimary,
+                                indicatorColor = colors.accentSoft,
+                                unselectedIconColor = colors.textDim,
+                                unselectedTextColor = colors.textDim
                             ),
                             modifier = Modifier.testTag("nav_${section.name.lowercase()}")
                         )
                     }
                 }
-                VerticalDivider(color = SubtleBorder, thickness = 1.dp)
+                VerticalDivider(color = colors.border, thickness = 1.dp)
                 HomeDashboardScreen(
                     selectedSection = selectedSection,
                     bestTimes = bestTimes,
                     totalFlashcardsCount = allFlashcards.size,
+                    masteredFlashcardsCount = masteredFlashcardIds.size,
+                    isDark = isDark,
+                    onToggleTheme = onToggleTheme,
                     onLaunchDrill = viewModel::launchDrill,
                     modifier = Modifier.weight(1f)
                 )
             }
         } else {
             Scaffold(
-                containerColor = ObsidianBg,
+                containerColor = colors.bg,
                 contentWindowInsets = WindowInsets.safeDrawing,
                 bottomBar = {
-                    androidx.compose.foundation.layout.Column {
-                        HorizontalDivider(color = SubtleBorder, thickness = 1.dp)
+                    Column {
+                        HorizontalDivider(color = colors.border, thickness = 1.dp)
                         NavigationBar(
-                            containerColor = SurfaceCard,
+                            containerColor = colors.surface,
                             tonalElevation = 0.dp
                         ) {
                             NavSection.entries.forEach { section ->
@@ -243,18 +279,18 @@ private fun SscSprintApp(
                                     label = {
                                         Text(
                                             text = section.shortLabel,
-                                            fontFamily = InterFontFamily,
+                                            fontFamily = PlusJakartaFontFamily,
                                             fontSize = 10.sp,
                                             maxLines = 1,
-                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
                                         )
                                     },
                                     colors = NavigationBarItemDefaults.colors(
-                                        selectedIconColor = IndigoBright,
-                                        selectedTextColor = PrimaryText,
-                                        indicatorColor = IndigoMutedBg,
-                                        unselectedIconColor = DimText,
-                                        unselectedTextColor = DimText
+                                        selectedIconColor = colors.accent,
+                                        selectedTextColor = colors.textPrimary,
+                                        indicatorColor = colors.accentSoft,
+                                        unselectedIconColor = colors.textDim,
+                                        unselectedTextColor = colors.textDim
                                     ),
                                     modifier = Modifier.testTag("nav_${section.name.lowercase()}")
                                 )
@@ -267,6 +303,9 @@ private fun SscSprintApp(
                     selectedSection = selectedSection,
                     bestTimes = bestTimes,
                     totalFlashcardsCount = allFlashcards.size,
+                    masteredFlashcardsCount = masteredFlashcardIds.size,
+                    isDark = isDark,
+                    onToggleTheme = onToggleTheme,
                     onLaunchDrill = viewModel::launchDrill,
                     modifier = Modifier.padding(innerPadding)
                 )

@@ -51,32 +51,20 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.CheatSheetData
 import com.example.data.DrillId
 import com.example.data.GaData
 import com.example.data.GaMatchCategory
 import com.example.data.MatchPair
 import com.example.data.MissedItem
 import com.example.ui.HinglishUiState
+import com.example.ui.components.DrillCheatSheetModal
 import com.example.ui.components.DrillTopHeader
 import com.example.ui.components.HinglishTrickSection
 import com.example.ui.components.ModeFilterChip
 import com.example.ui.components.SessionMissedReview
-import com.example.ui.theme.AmberAccent
-import com.example.ui.theme.DimText
-import com.example.ui.theme.ElectricIndigo
-import com.example.ui.theme.ElevatedSurface
-import com.example.ui.theme.EmeraldAccent
-import com.example.ui.theme.EmeraldMutedBg
-import com.example.ui.theme.IndigoBright
-import com.example.ui.theme.IndigoMutedBg
 import com.example.ui.theme.JetBrainsMonoFontFamily
-import com.example.ui.theme.MutedText
-import com.example.ui.theme.ObsidianBg
-import com.example.ui.theme.PrimaryText
-import com.example.ui.theme.RoseAccent
-import com.example.ui.theme.RoseMutedBg
-import com.example.ui.theme.SubtleBorder
-import com.example.ui.theme.SurfaceCard
+import com.example.ui.theme.SscTheme
 import kotlinx.coroutines.delay
 import java.util.Locale
 
@@ -89,7 +77,12 @@ fun MatchPairScreen(
     onRecordBestAvg: (DrillId, Double) -> Unit,
     onExit: () -> Unit
 ) {
-    BackHandler { onExit() }
+    val colors = SscTheme.colors
+    var showCheatSheet by remember { mutableStateOf(false) }
+
+    BackHandler {
+        if (showCheatSheet) showCheatSheet = false else onExit()
+    }
 
     var category by remember { mutableStateOf(GaMatchCategory.ARTICLES) }
     var pairs by remember { mutableStateOf(GaData.dealMatchRound(category)) }
@@ -102,8 +95,7 @@ fun MatchPairScreen(
     var errorFlashPair by remember { mutableStateOf<Pair<String, String>?>(null) }
     var lastMissedPair by remember { mutableStateOf<MatchPair?>(null) }
 
-    var roundStartMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    var elapsedSec by remember { mutableStateOf(0.0) }
+    var activeElapsedMs by remember { mutableLongStateOf(0L) }
     var roundFinished by remember { mutableStateOf(false) }
 
     var roundsCompleted by remember { mutableIntStateOf(0) }
@@ -125,22 +117,21 @@ fun MatchPairScreen(
         matchedIds = emptySet()
         errorFlashPair = null
         lastMissedPair = null
-        roundStartMs = System.currentTimeMillis()
-        elapsedSec = 0.0
+        activeElapsedMs = 0L
         roundFinished = false
     }
 
-    // Live stopwatch while round is active
-    LaunchedEffect(pairs, roundFinished, showReview) {
-        if (roundFinished || showReview) return@LaunchedEffect
-        val start = roundStartMs
-        while (!roundFinished && !showReview) {
-            elapsedSec = (System.currentTimeMillis() - start) / 1000.0
+    LaunchedEffect(pairs, roundFinished, showReview, showCheatSheet) {
+        if (roundFinished || showReview || showCheatSheet) return@LaunchedEffect
+        var lastTick = System.currentTimeMillis()
+        while (!roundFinished && !showReview && !showCheatSheet) {
             delay(80L)
+            val now = System.currentTimeMillis()
+            activeElapsedMs += (now - lastTick).coerceAtLeast(0L)
+            lastTick = now
         }
     }
 
-    // Clear error flash after 450ms
     LaunchedEffect(errorFlashPair) {
         if (errorFlashPair != null) {
             delay(450L)
@@ -158,8 +149,7 @@ fun MatchPairScreen(
             selectedRightId = null
             if (updated.size == pairs.size) {
                 roundFinished = true
-                val finalSec = (System.currentTimeMillis() - roundStartMs) / 1000.0
-                elapsedSec = finalSec
+                val finalSec = (activeElapsedMs / 1000.0).coerceAtLeast(0.5)
                 roundsCompleted++
                 totalTimeSec += finalSec
                 onRecordBestAvg(DrillId.MATCH_PAIR_BOARD, finalSec)
@@ -178,7 +168,8 @@ fun MatchPairScreen(
                         prompt = "${category.label}: ${truePair.left}",
                         userAnswer = wrongRight?.right ?: "Mismatch",
                         correctAnswer = truePair.right,
-                        explanation = "${truePair.left} ↔ ${truePair.right}",
+                        shortcut = "${truePair.left} ↔ ${truePair.right}",
+                        solutionSteps = "Category: ${category.label}. Lock in the exact pair: ${truePair.left} matches ${truePair.right}.",
                         aiKey = "ga_${truePair.id}",
                         aiPayload = "SSC GA Hinglish memory hook for ${category.label}: ${truePair.left} = ${truePair.right}"
                     )
@@ -187,15 +178,18 @@ fun MatchPairScreen(
         }
     }
 
+    val elapsedSec = activeElapsedMs / 1000.0
+
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(ObsidianBg),
+            .background(colors.bg),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         DrillTopHeader(
             title = DrillId.MATCH_PAIR_BOARD.title,
             speedTimer = null,
+            onOpenCheatSheet = if (showReview) null else ({ showCheatSheet = true }),
             canFinish = !showReview && totalAttempts > 0,
             onFinishSession = { showReview = true },
             onBack = onExit
@@ -228,10 +222,9 @@ fun MatchPairScreen(
                 .widthIn(max = 640.dp)
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(horizontal = 18.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(13.dp)
         ) {
-            // Category Tabs
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -248,17 +241,17 @@ fun MatchPairScreen(
                 }
             }
 
-            // Board Stopwatch & Match Counter Bar
             Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = SurfaceCard,
-                border = BorderStroke(1.dp, SubtleBorder),
+                shape = RoundedCornerShape(13.dp),
+                color = colors.surface,
+                border = BorderStroke(1.dp, colors.border),
+                shadowElevation = if (colors.isDark) 0.dp else 2.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                        .padding(horizontal = 15.dp, vertical = 11.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -266,7 +259,7 @@ fun MatchPairScreen(
                         Icon(
                             imageVector = Icons.Default.Timer,
                             contentDescription = "Board elapsed time",
-                            tint = AmberAccent,
+                            tint = colors.gold,
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
@@ -275,7 +268,7 @@ fun MatchPairScreen(
                             fontFamily = JetBrainsMonoFontFamily,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
-                            color = AmberAccent
+                            color = colors.gold
                         )
                     }
                     Text(
@@ -283,18 +276,17 @@ fun MatchPairScreen(
                         fontFamily = JetBrainsMonoFontFamily,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = if (roundFinished) EmeraldAccent else IndigoBright
+                        color = if (roundFinished) colors.emerald else colors.accentBright
                     )
                     Text(
                         text = "Boards: $roundsCompleted",
                         fontFamily = JetBrainsMonoFontFamily,
                         fontSize = 11.sp,
-                        color = MutedText
+                        color = colors.textMuted
                     )
                 }
             }
 
-            // Column Headers
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -304,7 +296,7 @@ fun MatchPairScreen(
                     fontFamily = JetBrainsMonoFontFamily,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
-                    color = DimText,
+                    color = colors.textDim,
                     modifier = Modifier.weight(1f).padding(start = 4.dp)
                 )
                 Text(
@@ -312,20 +304,18 @@ fun MatchPairScreen(
                     fontFamily = JetBrainsMonoFontFamily,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
-                    color = DimText,
+                    color = colors.textDim,
                     modifier = Modifier.weight(1f).padding(start = 4.dp)
                 )
             }
 
-            // 5x5 Two-Column Board
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                // Left column
                 Column(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(9.dp)
                 ) {
                     leftItems.forEachIndexed { idx, pair ->
                         val isMatched = pair.id in matchedIds
@@ -349,10 +339,9 @@ fun MatchPairScreen(
                     }
                 }
 
-                // Right column
                 Column(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(9.dp)
                 ) {
                     rightItems.forEachIndexed { idx, pair ->
                         val isMatched = pair.id in matchedIds
@@ -377,48 +366,44 @@ fun MatchPairScreen(
                 }
             }
 
-            // Round Cleared Banner
             if (roundFinished) {
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = EmeraldMutedBg,
-                    border = BorderStroke(1.dp, EmeraldAccent.copy(alpha = 0.5f)),
+                    shape = RoundedCornerShape(16.dp),
+                    color = colors.emeraldSoft,
+                    border = BorderStroke(1.dp, colors.emerald.copy(alpha = 0.5f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                            .padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.CheckCircle, contentDescription = null, tint = EmeraldAccent)
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Column {
-                                Text(
-                                    text = "Board Cleared in ${String.format(Locale.US, "%.1fs", elapsedSec)}!",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = EmeraldAccent
-                                )
-                                Text(
-                                    text = "Tap Next Board for 5 fresh SSC pairs.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = PrimaryText
-                                )
-                            }
+                        Icon(Icons.Default.CheckCircle, contentDescription = null, tint = colors.emerald)
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Column {
+                            Text(
+                                text = "Board Cleared in ${String.format(Locale.US, "%.1fs", elapsedSec)}!",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = colors.emerald
+                            )
+                            Text(
+                                text = "Tap Next Board for 5 fresh SSC pairs.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.textPrimary
+                            )
                         }
                     }
                 }
 
                 Button(
                     onClick = { dealNewBoard() },
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = ElectricIndigo,
-                        contentColor = PrimaryText
+                        containerColor = colors.accent,
+                        contentColor = colors.onAccent
                     ),
-                    contentPadding = PaddingValues(vertical = 14.dp),
+                    contentPadding = PaddingValues(vertical = 15.dp),
                     modifier = Modifier.fillMaxWidth().testTag("match_next_board_button")
                 ) {
                     Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -427,30 +412,30 @@ fun MatchPairScreen(
                 }
             }
 
-            // On-demand Hinglish Trick for most recent missed pair (or last pair on board clear)
             val trickTarget = lastMissedPair ?: if (roundFinished) pairs.firstOrNull() else null
             if (trickTarget != null) {
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = SurfaceCard,
-                    border = BorderStroke(1.dp, SubtleBorder),
+                    shape = RoundedCornerShape(16.dp),
+                    color = colors.surface,
+                    border = BorderStroke(1.dp, colors.border),
+                    shadowElevation = if (colors.isDark) 0.dp else 2.dp,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column(modifier = Modifier.padding(12.dp)) {
+                    Column(modifier = Modifier.padding(14.dp)) {
                         Text(
                             text = if (lastMissedPair != null) "MISSED PAIR CORRECTION" else "LOCK IT IN",
                             fontFamily = JetBrainsMonoFontFamily,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
-                            color = if (lastMissedPair != null) RoseAccent else IndigoBright
+                            color = if (lastMissedPair != null) colors.rose else colors.accentBright
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
                             text = "${trickTarget.left}  ↔  ${trickTarget.right}",
                             style = MaterialTheme.typography.titleSmall,
-                            color = PrimaryText
+                            color = colors.textPrimary
                         )
-                        Spacer(modifier = Modifier.height(8.dp))
+                        Spacer(modifier = Modifier.height(10.dp))
                         HinglishTrickSection(
                             itemKey = "ga_${trickTarget.id}",
                             itemPrompt = "SSC GA Hinglish memory hook for ${category.label}: ${trickTarget.left} = ${trickTarget.right}",
@@ -463,6 +448,13 @@ fun MatchPairScreen(
             }
         }
     }
+
+    if (showCheatSheet) {
+        DrillCheatSheetModal(
+            cheatSheet = CheatSheetData.forDrill(DrillId.MATCH_PAIR_BOARD),
+            onDismiss = { showCheatSheet = false }
+        )
+    }
 }
 
 @Composable
@@ -474,27 +466,28 @@ private fun MatchCardTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val colors = SscTheme.colors
     val alpha by animateFloatAsState(
-        targetValue = if (isMatched) 0.16f else 1f,
+        targetValue = if (isMatched) 0.2f else 1f,
         animationSpec = tween(260),
         label = "matchAlpha"
     )
     val bg by animateColorAsState(
         targetValue = when {
-            isError -> RoseMutedBg
-            isSelected -> IndigoMutedBg
-            isMatched -> EmeraldMutedBg
-            else -> ElevatedSurface
+            isError -> colors.roseSoft
+            isSelected -> colors.accentSoft
+            isMatched -> colors.emeraldSoft
+            else -> colors.surface
         },
         animationSpec = tween(160),
         label = "matchBg"
     )
     val border by animateColorAsState(
         targetValue = when {
-            isError -> RoseAccent
-            isSelected -> ElectricIndigo
-            isMatched -> EmeraldAccent.copy(alpha = 0.4f)
-            else -> SubtleBorder
+            isError -> colors.rose
+            isSelected -> colors.accent
+            isMatched -> colors.emerald.copy(alpha = 0.4f)
+            else -> colors.border
         },
         animationSpec = tween(160),
         label = "matchBorder"
@@ -503,12 +496,13 @@ private fun MatchCardTile(
     Surface(
         onClick = onClick,
         enabled = !isMatched,
-        shape = RoundedCornerShape(11.dp),
+        shape = RoundedCornerShape(14.dp),
         color = bg,
         border = BorderStroke(if (isSelected || isError) 1.5.dp else 1.dp, border),
+        shadowElevation = if (!colors.isDark && !isMatched && !isSelected) 2.dp else 0.dp,
         modifier = modifier
             .fillMaxWidth()
-            .height(66.dp)
+            .height(68.dp)
             .alpha(alpha)
     ) {
         Box(
@@ -522,10 +516,10 @@ private fun MatchCardTile(
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
                 color = when {
-                    isError -> RoseAccent
-                    isSelected -> IndigoBright
-                    isMatched -> EmeraldAccent
-                    else -> PrimaryText
+                    isError -> colors.rose
+                    isSelected -> colors.accentBright
+                    isMatched -> colors.emerald
+                    else -> colors.textPrimary
                 },
                 textAlign = TextAlign.Center,
                 maxLines = 2,

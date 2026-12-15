@@ -18,15 +18,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Undo
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -35,6 +33,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -54,33 +53,23 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.CheatSheetData
 import com.example.data.DrillId
 import com.example.data.GaData
 import com.example.data.HistoryEvent
 import com.example.data.MissedItem
 import com.example.data.SpeedTimer
 import com.example.ui.HinglishUiState
+import com.example.ui.components.DrillCheatSheetModal
 import com.example.ui.components.DrillTopHeader
-import com.example.ui.components.HinglishTrickSection
 import com.example.ui.components.LiveMetricsStrip
 import com.example.ui.components.SessionMissedReview
-import com.example.ui.theme.AmberAccent
-import com.example.ui.theme.DimText
-import com.example.ui.theme.ElectricIndigo
-import com.example.ui.theme.ElevatedSurface
-import com.example.ui.theme.EmeraldAccent
-import com.example.ui.theme.EmeraldMutedBg
-import com.example.ui.theme.IndigoBright
-import com.example.ui.theme.IndigoMutedBg
+import com.example.ui.components.ShortcutFeedbackCard
 import com.example.ui.theme.JetBrainsMonoFontFamily
-import com.example.ui.theme.MutedText
-import com.example.ui.theme.ObsidianBg
-import com.example.ui.theme.PrimaryText
-import com.example.ui.theme.RoseAccent
-import com.example.ui.theme.RoseMutedBg
-import com.example.ui.theme.SubtleBorder
-import com.example.ui.theme.SurfaceCard
+import com.example.ui.theme.SscTheme
 import kotlinx.coroutines.delay
+
+private const val CHRONO_AUTO_NEXT_MS = 1600L
 
 @Composable
 fun ChronologyScreen(
@@ -91,7 +80,12 @@ fun ChronologyScreen(
     onRecordBestAvg: (DrillId, Double) -> Unit,
     onExit: () -> Unit
 ) {
-    BackHandler { onExit() }
+    val colors = SscTheme.colors
+    var showCheatSheet by remember { mutableStateOf(false) }
+
+    BackHandler {
+        if (showCheatSheet) showCheatSheet = false else onExit()
+    }
 
     var speedTimer by remember { mutableStateOf(SpeedTimer.OFF) }
     var events by remember { mutableStateOf(GaData.dealChronologyRound()) }
@@ -101,8 +95,9 @@ fun ChronologyScreen(
     var submitted by remember { mutableStateOf(false) }
     var isRoundCorrect by remember { mutableStateOf(false) }
     var isTimedOut by remember { mutableStateOf(false) }
-    var roundStartMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    var remainingMs by remember { mutableLongStateOf(0L) }
+    var isHeld by remember { mutableStateOf(false) }
+    var autoNextProgress by remember { mutableFloatStateOf(1f) }
+    var activeElapsedMs by remember { mutableLongStateOf(0L) }
 
     var attempted by remember { mutableIntStateOf(0) }
     var correctCount by remember { mutableIntStateOf(0) }
@@ -121,15 +116,18 @@ fun ChronologyScreen(
         submitted = false
         isRoundCorrect = false
         isTimedOut = false
-        roundStartMs = System.currentTimeMillis()
-        remainingMs = (speedTimer.seconds ?: 0) * 1000L
+        isHeld = false
+        autoNextProgress = 1f
+        activeElapsedMs = 0L
     }
 
     fun evaluateOrder(timedOut: Boolean = false) {
         if (submitted) return
-        val elapsed = (System.currentTimeMillis() - roundStartMs).coerceAtLeast(100L)
+        val elapsed = activeElapsedMs.coerceAtLeast(100L)
         submitted = true
         isTimedOut = timedOut
+        isHeld = false
+        autoNextProgress = 1f
         attempted++
         totalResponseMs += elapsed
 
@@ -141,7 +139,8 @@ fun ChronologyScreen(
             streak++
         } else {
             streak = 0
-            val correctTimeline = expectedOrder.joinToString(" → ") { "${it.year} ${it.title}" }
+            val correctTimeline = expectedOrder.joinToString("\n") { "[${it.year}] ${it.title} — ${it.detail}" }
+            val shortOrder = expectedOrder.joinToString(" → ") { "${it.year} (${it.title})" }
             val userTimeline = if (timedOut) {
                 "Timeout"
             } else {
@@ -154,9 +153,10 @@ fun ChronologyScreen(
                     prompt = expectedOrder.joinToString(" / ") { it.title },
                     userAnswer = userTimeline,
                     correctAnswer = expectedOrder.joinToString(" → ") { it.year.toString() },
-                    explanation = correctTimeline,
+                    shortcut = shortOrder,
+                    solutionSteps = correctTimeline,
                     aiKey = aiKey,
-                    aiPayload = "Hinglish chronological memory story to order Indian History events: $correctTimeline"
+                    aiPayload = "Hinglish chronological memory story to order Indian History events: $shortOrder"
                 )
             )
         }
@@ -177,38 +177,40 @@ fun ChronologyScreen(
         }
     }
 
-    // Auto-advance smoothly after 950ms on perfect round so user briefly sees all 4 exact years
-    LaunchedEffect(roundIdx, submitted, isRoundCorrect) {
-        if (submitted && isRoundCorrect) {
-            delay(950L)
-            nextRound()
-        }
-    }
-
-    // Optional speed timer
-    LaunchedEffect(roundIdx, speedTimer, submitted, showReview) {
-        val totalSec = speedTimer.seconds
-        if (totalSec == null || submitted || showReview) {
-            remainingMs = (totalSec ?: 0) * 1000L
-            return@LaunchedEffect
-        }
-        val totalMs = totalSec * 1000L
-        remainingMs = totalMs
-        val start = System.currentTimeMillis()
-        while (!submitted && !showReview) {
-            val left = (totalMs - (System.currentTimeMillis() - start)).coerceAtLeast(0L)
-            remainingMs = left
-            if (left == 0L) {
+    LaunchedEffect(roundIdx, speedTimer, submitted, showReview, showCheatSheet) {
+        if (submitted || showReview || showCheatSheet) return@LaunchedEffect
+        val limitMs = speedTimer.seconds?.times(1000L)
+        var lastTick = System.currentTimeMillis()
+        while (!submitted && !showReview && !showCheatSheet) {
+            delay(50L)
+            val now = System.currentTimeMillis()
+            activeElapsedMs += (now - lastTick).coerceAtLeast(0L)
+            lastTick = now
+            if (limitMs != null && activeElapsedMs >= limitMs) {
+                activeElapsedMs = limitMs
                 evaluateOrder(timedOut = true)
                 break
             }
-            delay(40L)
+        }
+    }
+
+    LaunchedEffect(roundIdx, submitted, isRoundCorrect, isHeld, showCheatSheet) {
+        if (!submitted || !isRoundCorrect || isHeld || showCheatSheet) return@LaunchedEffect
+        val startMs = System.currentTimeMillis()
+        while (!isHeld && !showCheatSheet) {
+            val passed = System.currentTimeMillis() - startMs
+            autoNextProgress = (1f - passed.toFloat() / CHRONO_AUTO_NEXT_MS).coerceIn(0f, 1f)
+            if (passed >= CHRONO_AUTO_NEXT_MS) {
+                nextRound()
+                break
+            }
+            delay(30L)
         }
     }
 
     val focusRequester = remember { FocusRequester() }
-    LaunchedEffect(showReview) {
-        if (!showReview) runCatching { focusRequester.requestFocus() }
+    LaunchedEffect(showReview, showCheatSheet) {
+        if (!showReview && !showCheatSheet) runCatching { focusRequester.requestFocus() }
     }
 
     val avgSeconds = if (attempted > 0) (totalResponseMs.toDouble() / attempted) / 1000.0 else null
@@ -216,15 +218,17 @@ fun ChronologyScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(ObsidianBg)
+            .background(colors.bg)
             .focusRequester(focusRequester)
             .focusable()
             .onPreviewKeyEvent { ev ->
-                if (ev.type != KeyEventType.KeyDown || showReview) return@onPreviewKeyEvent false
+                if (ev.type != KeyEventType.KeyDown || showReview || showCheatSheet) return@onPreviewKeyEvent false
                 if (submitted) {
-                    if (ev.key == Key.Enter || ev.key == Key.Spacebar) {
-                        nextRound(); true
-                    } else false
+                    when (ev.key) {
+                        Key.Enter, Key.Spacebar -> { nextRound(); true }
+                        Key.H -> { if (isRoundCorrect) isHeld = true; true }
+                        else -> false
+                    }
                 } else {
                     when (ev.key) {
                         Key.One, Key.NumPad1 -> { events.getOrNull(0)?.let { onTapEvent(it) }; true }
@@ -244,10 +248,10 @@ fun ChronologyScreen(
             onTimerChange = {
                 speedTimer = it
                 if (!submitted) {
-                    remainingMs = (it.seconds ?: 0) * 1000L
-                    roundStartMs = System.currentTimeMillis()
+                    activeElapsedMs = 0L
                 }
             },
+            onOpenCheatSheet = if (showReview) null else ({ showCheatSheet = true }),
             canFinish = !showReview && attempted > 0,
             onFinishSession = {
                 if (attempted > 0) {
@@ -279,14 +283,16 @@ fun ChronologyScreen(
             return@Column
         }
 
-        val timerTotalMs = speedTimer.seconds?.times(1000f)
+        val limitMs = speedTimer.seconds?.times(1000L)
+        val remainingMs = limitMs?.let { (it - activeElapsedMs).coerceAtLeast(0L) }
         LiveMetricsStrip(
             attempted = attempted,
             correct = correctCount,
             streak = streak,
             avgSeconds = avgSeconds,
-            timerFraction = timerTotalMs?.let { remainingMs / it },
-            timerRemainingSec = speedTimer.seconds?.let { remainingMs / 1000.0 }
+            elapsedSec = activeElapsedMs / 1000.0,
+            timerFraction = if (limitMs != null && remainingMs != null) remainingMs.toFloat() / limitMs else null,
+            timerRemainingSec = remainingMs?.let { it / 1000.0 }
         )
 
         Column(
@@ -295,10 +301,9 @@ fun ChronologyScreen(
                 .widthIn(max = 620.dp)
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .padding(horizontal = 18.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(11.dp)
         ) {
-            // Instruction strip
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -310,12 +315,12 @@ fun ChronologyScreen(
                         fontFamily = JetBrainsMonoFontFamily,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
-                        color = IndigoBright
+                        color = colors.accentBright
                     )
                     Text(
                         text = "Modern Indian History (1857–1947)",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MutedText
+                        color = colors.textMuted
                     )
                 }
                 if (!submitted && pickedOrder.isNotEmpty()) {
@@ -323,37 +328,37 @@ fun ChronologyScreen(
                         onClick = { pickedOrder.clear() },
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
                     ) {
-                        Icon(Icons.Default.Undo, contentDescription = "Reset order", tint = MutedText, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Default.Undo, contentDescription = "Reset order", tint = colors.textMuted, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Reset", style = MaterialTheme.typography.labelMedium, color = MutedText)
+                        Text("Reset", style = MaterialTheme.typography.labelMedium, color = colors.textMuted)
                     }
                 }
             }
 
-            // 4 Event Cards
             events.forEachIndexed { idx, ev ->
                 val pickedRank = pickedOrder.indexOf(ev.id).takeIf { it >= 0 }?.plus(1)
                 val trueRank = expectedOrder.indexOfFirst { it.id == ev.id } + 1
                 val slotMatch = submitted && pickedRank == trueRank
 
                 val bg = when {
-                    !submitted && pickedRank != null -> IndigoMutedBg
-                    !submitted -> ElevatedSurface
-                    slotMatch -> EmeraldMutedBg
-                    else -> RoseMutedBg
+                    !submitted && pickedRank != null -> colors.accentSoft
+                    !submitted -> colors.surface
+                    slotMatch -> colors.emeraldSoft
+                    else -> colors.roseSoft
                 }
                 val border = when {
-                    !submitted && pickedRank != null -> ElectricIndigo
-                    !submitted -> SubtleBorder
-                    slotMatch -> EmeraldAccent
-                    else -> RoseAccent
+                    !submitted && pickedRank != null -> colors.accent
+                    !submitted -> colors.border
+                    slotMatch -> colors.emerald
+                    else -> colors.rose
                 }
 
                 Surface(
                     onClick = { onTapEvent(ev) },
-                    shape = RoundedCornerShape(13.dp),
+                    shape = RoundedCornerShape(16.dp),
                     color = bg,
                     border = BorderStroke(if (pickedRank != null || submitted) 1.5.dp else 1.dp, border),
+                    shadowElevation = if (!colors.isDark && !submitted && pickedRank == null) 2.dp else 0.dp,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("chronology_event_${idx + 1}")
@@ -361,19 +366,17 @@ fun ChronologyScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 14.dp),
+                            .padding(horizontal = 15.dp, vertical = 15.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        // Rank circle / key hint
                         Surface(
-                            shape = RoundedCornerShape(8.dp),
+                            shape = CircleShape,
                             color = when {
-                                submitted && slotMatch -> EmeraldAccent
-                                submitted -> RoseAccent
-                                pickedRank != null -> ElectricIndigo
-                                else -> ObsidianBg
+                                submitted && slotMatch -> colors.emerald
+                                submitted -> colors.rose
+                                pickedRank != null -> colors.accent
+                                else -> colors.surfaceElevated
                             },
-                            border = BorderStroke(1.dp, SubtleBorder),
                             modifier = Modifier.size(34.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
@@ -382,25 +385,25 @@ fun ChronologyScreen(
                                     fontFamily = JetBrainsMonoFontFamily,
                                     fontSize = 15.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = if (pickedRank != null) PrimaryText else DimText
+                                    color = if (pickedRank != null) colors.onAccent else colors.textDim
                                 )
                             }
                         }
 
-                        Spacer(modifier = Modifier.width(12.dp))
+                        Spacer(modifier = Modifier.width(13.dp))
 
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = ev.title,
                                 style = MaterialTheme.typography.titleMedium,
-                                color = PrimaryText
+                                color = colors.textPrimary
                             )
                             if (submitted) {
                                 Spacer(modifier = Modifier.height(3.dp))
                                 Text(
                                     text = ev.detail,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MutedText
+                                    color = colors.textMuted
                                 )
                             }
                         }
@@ -409,16 +412,16 @@ fun ChronologyScreen(
                             Spacer(modifier = Modifier.width(8.dp))
                             Column(horizontalAlignment = Alignment.End) {
                                 Surface(
-                                    shape = RoundedCornerShape(6.dp),
-                                    color = ObsidianBg,
-                                    border = BorderStroke(1.dp, if (slotMatch) EmeraldAccent else AmberAccent)
+                                    shape = RoundedCornerShape(7.dp),
+                                    color = colors.surface,
+                                    border = BorderStroke(1.dp, if (slotMatch) colors.emerald else colors.gold)
                                 ) {
                                     Text(
                                         text = "${ev.year}",
                                         fontFamily = JetBrainsMonoFontFamily,
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = if (slotMatch) EmeraldAccent else AmberAccent,
+                                        color = if (slotMatch) colors.emerald else colors.gold,
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                     )
                                 }
@@ -427,7 +430,7 @@ fun ChronologyScreen(
                                     Icon(
                                         imageVector = if (slotMatch) Icons.Default.Check else Icons.Default.Close,
                                         contentDescription = null,
-                                        tint = if (slotMatch) EmeraldAccent else RoseAccent,
+                                        tint = if (slotMatch) colors.emerald else colors.rose,
                                         modifier = Modifier.size(12.dp)
                                     )
                                     Spacer(modifier = Modifier.width(2.dp))
@@ -435,7 +438,7 @@ fun ChronologyScreen(
                                         text = "#$trueRank",
                                         fontFamily = JetBrainsMonoFontFamily,
                                         fontSize = 10.sp,
-                                        color = if (slotMatch) EmeraldAccent else RoseAccent
+                                        color = if (slotMatch) colors.emerald else colors.rose
                                     )
                                 }
                             }
@@ -444,61 +447,37 @@ fun ChronologyScreen(
                 }
             }
 
-            // Post-submit correction + Hinglish Trick on miss
-            if (submitted && !isRoundCorrect) {
-                val correctTimeline = expectedOrder.joinToString(" → ") { "${it.year} (${it.title})" }
+            if (submitted) {
+                val shortTimeline = expectedOrder.joinToString(" → ") { "${it.year} (${it.title})" }
+                val stepTimeline = expectedOrder.mapIndexed { idx, ev ->
+                    "${idx + 1}. [${ev.year}] ${ev.title}: ${ev.detail}"
+                }.joinToString("\n")
                 val aiKey = "hist_${expectedOrder.joinToString("_") { it.year.toString() }}"
 
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = SurfaceCard,
-                    border = BorderStroke(1.dp, SubtleBorder),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.padding(14.dp)) {
-                        Text(
-                            text = if (isTimedOut) "TIME UP — CORRECT TIMELINE" else "EXACT CHRONOLOGICAL ORDER",
-                            fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = AmberAccent
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        expectedOrder.forEachIndexed { idx, ev ->
-                            Text(
-                                text = "${idx + 1}. [${ev.year}]  ${ev.title}",
-                                fontFamily = JetBrainsMonoFontFamily,
-                                fontSize = 12.sp,
-                                color = PrimaryText,
-                                modifier = Modifier.padding(vertical = 2.dp)
-                            )
-                        }
-                    }
-                }
-
-                HinglishTrickSection(
-                    itemKey = aiKey,
-                    itemPrompt = "Hinglish chronological memory story to lock these Indian History dates in order: $correctTimeline",
+                ShortcutFeedbackCard(
+                    isCorrect = isRoundCorrect,
+                    isTimedOut = isTimedOut,
+                    isHeld = isHeld,
+                    autoNextProgress = autoNextProgress,
+                    correctAnswer = expectedOrder.joinToString(" → ") { it.year.toString() },
+                    shortcut = shortTimeline,
+                    solutionSteps = stepTimeline,
+                    aiKey = aiKey,
+                    aiPayload = "Hinglish chronological memory story to lock these Indian History dates in order: $shortTimeline",
                     hinglishState = hinglishState,
-                    cachedText = aiCache[aiKey],
-                    onRequestTrick = onRequestHinglish
+                    cachedAiText = aiCache[aiKey],
+                    onHold = { isHeld = true },
+                    onRequestHinglish = onRequestHinglish,
+                    onNext = { nextRound() }
                 )
-
-                Button(
-                    onClick = { nextRound() },
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = ElectricIndigo,
-                        contentColor = PrimaryText
-                    ),
-                    contentPadding = PaddingValues(vertical = 14.dp),
-                    modifier = Modifier.fillMaxWidth().testTag("chronology_next_button")
-                ) {
-                    Text("Next 4 Events")
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp))
-                }
             }
         }
+    }
+
+    if (showCheatSheet) {
+        DrillCheatSheetModal(
+            cheatSheet = CheatSheetData.forDrill(DrillId.HISTORY_CHRONOLOGY),
+            onDismiss = { showCheatSheet = false }
+        )
     }
 }

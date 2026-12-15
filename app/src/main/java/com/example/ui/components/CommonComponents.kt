@@ -8,7 +8,6 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,14 +18,15 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.Backspace
 import androidx.compose.material.icons.automirrored.filled.KeyboardReturn
 import androidx.compose.material.icons.filled.Bolt
@@ -34,6 +34,8 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.LocalFireDepartment
+import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Timer
@@ -42,11 +44,11 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -61,23 +63,9 @@ import androidx.compose.ui.unit.sp
 import com.example.data.MissedItem
 import com.example.data.SpeedTimer
 import com.example.ui.HinglishUiState
-import com.example.ui.theme.AmberAccent
-import com.example.ui.theme.AmberMutedBg
-import com.example.ui.theme.DimText
-import com.example.ui.theme.ElectricIndigo
-import com.example.ui.theme.ElevatedSurface
-import com.example.ui.theme.EmeraldAccent
-import com.example.ui.theme.EmeraldMutedBg
-import com.example.ui.theme.IndigoBright
-import com.example.ui.theme.IndigoMutedBg
+import com.example.ui.theme.FrauncesFontFamily
 import com.example.ui.theme.JetBrainsMonoFontFamily
-import com.example.ui.theme.MutedText
-import com.example.ui.theme.ObsidianBg
-import com.example.ui.theme.PrimaryText
-import com.example.ui.theme.RoseAccent
-import com.example.ui.theme.RoseMutedBg
-import com.example.ui.theme.SubtleBorder
-import com.example.ui.theme.SurfaceCard
+import com.example.ui.theme.SscTheme
 import java.util.Locale
 
 @Composable
@@ -85,71 +73,133 @@ fun DrillTopHeader(
     title: String,
     speedTimer: SpeedTimer?,
     onTimerChange: ((SpeedTimer) -> Unit)? = null,
+    onOpenCheatSheet: (() -> Unit)? = null,
     canFinish: Boolean = false,
     onFinishSession: (() -> Unit)? = null,
     onBack: () -> Unit
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        IconButton(
-            onClick = onBack,
+    val colors = SscTheme.colors
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
             modifier = Modifier
-                .minimumInteractiveComponentSize()
-                .testTag("drill_back_button")
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                contentDescription = "Back to dashboard",
-                tint = PrimaryText
-            )
-        }
-
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleMedium,
-            color = PrimaryText,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f)
-        )
-
-        if (speedTimer != null && onTimerChange != null) {
-            SpeedTimerSegmentedToggle(
-                selected = speedTimer,
-                onSelect = onTimerChange
-            )
-        }
-
-        if (canFinish && onFinishSession != null) {
-            Spacer(modifier = Modifier.width(6.dp))
             Surface(
-                onClick = onFinishSession,
-                shape = RoundedCornerShape(8.dp),
-                color = ElevatedSurface,
-                border = BorderStroke(1.dp, SubtleBorder),
-                modifier = Modifier.testTag("finish_session_button")
+                onClick = onBack,
+                shape = CircleShape,
+                color = colors.surface,
+                border = BorderStroke(1.dp, colors.border),
+                shadowElevation = if (colors.isDark) 0.dp else 2.dp,
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .size(40.dp)
+                    .testTag("drill_back_button")
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+                Box(contentAlignment = Alignment.Center) {
                     Icon(
-                        imageVector = Icons.Default.Flag,
-                        contentDescription = "End session and review missed items",
-                        tint = AmberAccent,
-                        modifier = Modifier.size(14.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = "End",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = PrimaryText
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Back to dashboard",
+                        tint = colors.textPrimary,
+                        modifier = Modifier.size(19.dp)
                     )
                 }
+            }
+
+            Spacer(modifier = Modifier.width(10.dp))
+
+            Text(
+                text = title,
+                fontFamily = FrauncesFontFamily,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = colors.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+
+            if (onOpenCheatSheet != null) {
+                Spacer(modifier = Modifier.width(6.dp))
+                Surface(
+                    onClick = onOpenCheatSheet,
+                    shape = RoundedCornerShape(10.dp),
+                    color = colors.goldSoft,
+                    border = BorderStroke(1.dp, colors.goldBorder),
+                    modifier = Modifier.testTag("open_cheat_sheet_button")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.MenuBook,
+                            contentDescription = "Open quick reference cheat sheet",
+                            tint = colors.gold,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Spacer(modifier = Modifier.width(5.dp))
+                        Text(
+                            text = "Notes",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.gold
+                        )
+                    }
+                }
+            }
+
+            if (canFinish && onFinishSession != null) {
+                Spacer(modifier = Modifier.width(6.dp))
+                Surface(
+                    onClick = onFinishSession,
+                    shape = RoundedCornerShape(10.dp),
+                    color = colors.surface,
+                    border = BorderStroke(1.dp, colors.border),
+                    shadowElevation = if (colors.isDark) 0.dp else 1.dp,
+                    modifier = Modifier.testTag("finish_session_button")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Flag,
+                            contentDescription = "End session and review missed items",
+                            tint = colors.accent,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(modifier = Modifier.width(5.dp))
+                        Text(
+                            text = "Review",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.textPrimary
+                        )
+                    }
+                }
+            }
+        }
+
+        if (speedTimer != null && onTimerChange != null) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp)
+                    .padding(bottom = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (speedTimer == SpeedTimer.OFF) "Calm Stopwatch" else "Relaxed Timer",
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.Medium,
+                    color = colors.textMuted
+                )
+                SpeedTimerSegmentedToggle(
+                    selected = speedTimer,
+                    onSelect = onTimerChange
+                )
             }
         }
     }
@@ -160,27 +210,29 @@ fun SpeedTimerSegmentedToggle(
     selected: SpeedTimer,
     onSelect: (SpeedTimer) -> Unit
 ) {
+    val colors = SscTheme.colors
     Surface(
-        shape = RoundedCornerShape(8.dp),
-        color = SurfaceCard,
-        border = BorderStroke(1.dp, SubtleBorder)
+        shape = RoundedCornerShape(10.dp),
+        color = colors.surface,
+        border = BorderStroke(1.dp, colors.border),
+        shadowElevation = if (colors.isDark) 0.dp else 1.dp
     ) {
         Row(
-            modifier = Modifier.padding(2.dp),
+            modifier = Modifier.padding(3.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             SpeedTimer.entries.forEach { option ->
                 val isSelected = option == selected
                 val bg by animateColorAsState(
-                    targetValue = if (isSelected) ElectricIndigo else Color.Transparent,
+                    targetValue = if (isSelected) colors.accent else Color.Transparent,
                     label = "timerBg"
                 )
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
+                        .clip(RoundedCornerShape(7.dp))
                         .background(bg)
                         .clickable { onSelect(option) }
-                        .padding(horizontal = 8.dp, vertical = 6.dp)
+                        .padding(horizontal = 9.dp, vertical = 5.dp)
                         .testTag("timer_toggle_${option.name.lowercase()}"),
                     contentAlignment = Alignment.Center
                 ) {
@@ -189,7 +241,7 @@ fun SpeedTimerSegmentedToggle(
                         fontFamily = JetBrainsMonoFontFamily,
                         fontSize = 11.sp,
                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                        color = if (isSelected) PrimaryText else MutedText
+                        color = if (isSelected) colors.onAccent else colors.textMuted
                     )
                 }
             }
@@ -203,110 +255,305 @@ fun LiveMetricsStrip(
     correct: Int,
     streak: Int,
     avgSeconds: Double?,
-    timerFraction: Float?, // null if timer Off
+    elapsedSec: Double,
+    timerFraction: Float?,
     timerRemainingSec: Double?
 ) {
+    val colors = SscTheme.colors
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp)
+            .padding(horizontal = 18.dp)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = colors.surface,
+            border = BorderStroke(1.dp, colors.border),
+            modifier = Modifier.fillMaxWidth()
         ) {
-            // Avg Response Time
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = Icons.Default.Speed,
-                    contentDescription = "Average response time",
-                    tint = IndigoBright,
-                    modifier = Modifier.size(15.dp)
-                )
-                Spacer(modifier = Modifier.width(5.dp))
-                Text(
-                    text = avgSeconds?.let { String.format(Locale.US, "%.2fs avg", it) } ?: "— avg",
-                    fontFamily = JetBrainsMonoFontFamily,
-                    fontSize = 12.sp,
-                    color = PrimaryText,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
-
-            // Accuracy
-            Text(
-                text = "$correct/$attempted",
-                fontFamily = JetBrainsMonoFontFamily,
-                fontSize = 12.sp,
-                color = MutedText
-            )
-
-            // Streak or Countdown
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (timerRemainingSec != null) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 9.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
                         imageVector = Icons.Default.Timer,
-                        contentDescription = "Remaining time",
-                        tint = if (timerRemainingSec <= 1.2) RoseAccent else AmberAccent,
-                        modifier = Modifier.size(14.dp)
+                        contentDescription = "Elapsed or remaining time",
+                        tint = when {
+                            timerRemainingSec != null && timerRemainingSec <= 4.0 -> colors.rose
+                            timerRemainingSec != null -> colors.gold
+                            else -> colors.textMuted
+                        },
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Text(
+                        text = if (timerRemainingSec != null) {
+                            String.format(Locale.US, "%.1fs left", timerRemainingSec.coerceAtLeast(0.0))
+                        } else {
+                            String.format(Locale.US, "%.1fs", elapsedSec.coerceAtLeast(0.0))
+                        },
+                        fontFamily = JetBrainsMonoFontFamily,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = when {
+                            timerRemainingSec != null && timerRemainingSec <= 4.0 -> colors.rose
+                            timerRemainingSec != null -> colors.gold
+                            else -> colors.textPrimary
+                        }
+                    )
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Default.Speed,
+                        contentDescription = "Average pace",
+                        tint = colors.accent,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = avgSeconds?.let { String.format(Locale.US, "%.1fs avg", it) } ?: "— avg",
+                        fontFamily = JetBrainsMonoFontFamily,
+                        fontSize = 12.sp,
+                        color = colors.textPrimary
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Text(
+                        text = "$correct/$attempted",
+                        fontFamily = JetBrainsMonoFontFamily,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.textMuted
+                    )
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Default.LocalFireDepartment,
+                        contentDescription = "Current streak",
+                        tint = if (streak >= 3) colors.gold else colors.textDim,
+                        modifier = Modifier.size(15.dp)
                     )
                     Spacer(modifier = Modifier.width(3.dp))
                     Text(
-                        text = String.format(Locale.US, "%.1fs", timerRemainingSec.coerceAtLeast(0.0)),
+                        text = "$streak",
                         fontFamily = JetBrainsMonoFontFamily,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
-                        color = if (timerRemainingSec <= 1.2) RoseAccent else AmberAccent
+                        color = if (streak >= 3) colors.gold else colors.textMuted
                     )
-                    Spacer(modifier = Modifier.width(10.dp))
                 }
-                Icon(
-                    imageVector = Icons.Default.LocalFireDepartment,
-                    contentDescription = "Current streak",
-                    tint = if (streak >= 3) AmberAccent else DimText,
-                    modifier = Modifier.size(15.dp)
-                )
-                Spacer(modifier = Modifier.width(2.dp))
-                Text(
-                    text = "$streak",
-                    fontFamily = JetBrainsMonoFontFamily,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = if (streak >= 3) AmberAccent else MutedText
-                )
             }
         }
 
-        Spacer(modifier = Modifier.height(8.dp))
-
         if (timerFraction != null) {
+            Spacer(modifier = Modifier.height(6.dp))
             val animFrac by animateFloatAsState(
                 targetValue = timerFraction.coerceIn(0f, 1f),
-                animationSpec = tween(durationMillis = 60),
+                animationSpec = tween(durationMillis = 80),
                 label = "timerBar"
             )
             val barColor = when {
-                animFrac < 0.3f -> RoseAccent
-                animFrac < 0.6f -> AmberAccent
-                else -> ElectricIndigo
+                animFrac < 0.2f -> colors.rose
+                animFrac < 0.45f -> colors.gold
+                else -> colors.accent
             }
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(3.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(SubtleBorder)
+                    .height(4.dp)
+                    .clip(RoundedCornerShape(99.dp))
+                    .background(colors.border)
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth(animFrac)
-                        .height(3.dp)
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(99.dp))
                         .background(barColor)
                 )
             }
-        } else {
-            HorizontalDivider(color = SubtleBorder, thickness = 1.dp)
+        }
+    }
+}
+
+@Composable
+fun ShortcutFeedbackCard(
+    isCorrect: Boolean,
+    isTimedOut: Boolean,
+    isHeld: Boolean,
+    autoNextProgress: Float,
+    correctAnswer: String,
+    shortcut: String,
+    solutionSteps: String,
+    aiKey: String,
+    aiPayload: String,
+    hinglishState: HinglishUiState,
+    cachedAiText: String?,
+    onHold: () -> Unit,
+    onRequestHinglish: (String, String) -> Unit,
+    onNext: () -> Unit
+) {
+    val colors = SscTheme.colors
+    val showFullDetails = !isCorrect || isHeld
+    val cardBg = if (isCorrect) colors.emeraldSoft else colors.roseSoft
+    val cardBorder = if (isCorrect) colors.emerald.copy(alpha = 0.5f) else colors.rose.copy(alpha = 0.5f)
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Surface(
+            shape = RoundedCornerShape(18.dp),
+            color = cardBg,
+            border = BorderStroke(1.dp, cardBorder),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = when {
+                            isCorrect && isHeld -> "CORRECT · HELD TO READ"
+                            isCorrect -> "CORRECT · EXAM SHORTCUT"
+                            isTimedOut -> "TIME UP"
+                            else -> "EXAM SHORTCUT"
+                        },
+                        fontFamily = JetBrainsMonoFontFamily,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (isCorrect) colors.emerald else colors.rose
+                    )
+                    if (!isCorrect) {
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = colors.emeraldSoft
+                        ) {
+                            Text(
+                                text = "Ans: $correctAnswer",
+                                fontFamily = JetBrainsMonoFontFamily,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.emerald,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(7.dp))
+
+                Text(
+                    text = shortcut,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.textPrimary,
+                    lineHeight = 21.sp
+                )
+
+                if (isCorrect && !isHeld) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(4.dp)
+                            .clip(RoundedCornerShape(99.dp))
+                            .background(colors.border)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(autoNextProgress.coerceIn(0f, 1f))
+                                .height(4.dp)
+                                .clip(RoundedCornerShape(99.dp))
+                                .background(colors.emerald)
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = onHold,
+                            shape = RoundedCornerShape(11.dp),
+                            border = BorderStroke(1.dp, colors.emerald.copy(alpha = 0.55f)),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                            modifier = Modifier.weight(1f).testTag("hold_solution_button")
+                        ) {
+                            Icon(Icons.Default.Pause, contentDescription = null, tint = colors.emerald, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Hold & Read Steps", style = MaterialTheme.typography.labelMedium, color = colors.textPrimary)
+                        }
+                        Button(
+                            onClick = onNext,
+                            shape = RoundedCornerShape(11.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = colors.onAccent),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                            modifier = Modifier.testTag("skip_next_button")
+                        ) {
+                            Text("Next", style = MaterialTheme.typography.labelMedium)
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(15.dp))
+                        }
+                    }
+                }
+
+                AnimatedVisibility(visible = showFullDetails) {
+                    Column {
+                        Spacer(modifier = Modifier.height(12.dp))
+                        HorizontalDivider(color = colors.border)
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Text(
+                            text = "STEP-BY-STEP SOLUTION",
+                            fontFamily = JetBrainsMonoFontFamily,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.accentBright
+                        )
+                        Spacer(modifier = Modifier.height(5.dp))
+                        Text(
+                            text = solutionSteps,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.textPrimary,
+                            lineHeight = 21.sp
+                        )
+                    }
+                }
+            }
+        }
+
+        if (showFullDetails) {
+            HinglishTrickSection(
+                itemKey = aiKey,
+                itemPrompt = aiPayload,
+                hinglishState = hinglishState,
+                cachedText = cachedAiText,
+                onRequestTrick = onRequestHinglish
+            )
+
+            Button(
+                onClick = onNext,
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = colors.accent,
+                    contentColor = colors.onAccent
+                ),
+                contentPadding = PaddingValues(vertical = 15.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("drill_next_button")
+            ) {
+                Text("Next Question", style = MaterialTheme.typography.labelLarge)
+                Spacer(modifier = Modifier.width(6.dp))
+                Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp))
+            }
         }
     }
 }
@@ -320,6 +567,7 @@ fun HinglishTrickSection(
     onRequestTrick: (String, String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val colors = SscTheme.colors
     val activeText: String?
     val isLoading: Boolean
     val isStreaming: Boolean
@@ -356,13 +604,13 @@ fun HinglishTrickSection(
         if (activeText == null && !isLoading) {
             OutlinedButton(
                 onClick = { onRequestTrick(itemKey, itemPrompt) },
-                shape = RoundedCornerShape(10.dp),
-                border = BorderStroke(1.dp, ElectricIndigo.copy(alpha = 0.65f)),
+                shape = RoundedCornerShape(13.dp),
+                border = BorderStroke(1.dp, colors.goldBorder),
                 colors = ButtonDefaults.outlinedButtonColors(
-                    containerColor = IndigoMutedBg,
-                    contentColor = IndigoBright
+                    containerColor = colors.goldSoft,
+                    contentColor = colors.gold
                 ),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .minimumInteractiveComponentSize()
@@ -371,14 +619,14 @@ fun HinglishTrickSection(
                 Icon(
                     imageVector = Icons.Default.Bolt,
                     contentDescription = "Generate Hinglish trick",
-                    tint = AmberAccent,
+                    tint = colors.gold,
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = "⚡ Hinglish Trick / Explain",
+                    text = "Hinglish Memory Trick / Explain",
                     style = MaterialTheme.typography.labelLarge,
-                    color = PrimaryText
+                    color = colors.textPrimary
                 )
             }
         }
@@ -388,17 +636,18 @@ fun HinglishTrickSection(
             enter = fadeIn() + expandVertically()
         ) {
             Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = SurfaceCard,
+                shape = RoundedCornerShape(14.dp),
+                color = colors.surface,
                 border = BorderStroke(
                     1.dp,
-                    if (errorMsg != null) RoseAccent.copy(alpha = 0.5f) else ElectricIndigo.copy(alpha = 0.5f)
+                    if (errorMsg != null) colors.rose.copy(alpha = 0.5f) else colors.goldBorder
                 ),
+                shadowElevation = if (colors.isDark) 0.dp else 2.dp,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = if (activeText == null && !isLoading) 8.dp else 0.dp)
             ) {
-                Column(modifier = Modifier.padding(12.dp)) {
+                Column(modifier = Modifier.padding(14.dp)) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -408,16 +657,16 @@ fun HinglishTrickSection(
                             Icon(
                                 imageVector = Icons.Default.Bolt,
                                 contentDescription = null,
-                                tint = AmberAccent,
+                                tint = colors.gold,
                                 modifier = Modifier.size(15.dp)
                             )
-                            Spacer(modifier = Modifier.width(4.dp))
+                            Spacer(modifier = Modifier.width(5.dp))
                             Text(
                                 text = "HINGLISH TRICK",
                                 fontFamily = JetBrainsMonoFontFamily,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = IndigoBright
+                                color = colors.gold
                             )
                         }
                         if (isFromCache) {
@@ -425,19 +674,19 @@ fun HinglishTrickSection(
                                 text = "CACHED",
                                 fontFamily = JetBrainsMonoFontFamily,
                                 fontSize = 10.sp,
-                                color = EmeraldAccent
+                                color = colors.emerald
                             )
                         } else if (isStreaming) {
                             Text(
                                 text = "LIVE",
                                 fontFamily = JetBrainsMonoFontFamily,
                                 fontSize = 10.sp,
-                                color = AmberAccent
+                                color = colors.gold
                             )
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(6.dp))
+                    Spacer(modifier = Modifier.height(7.dp))
 
                     when {
                         isLoading -> {
@@ -445,13 +694,13 @@ fun HinglishTrickSection(
                                 CircularProgressIndicator(
                                     modifier = Modifier.size(16.dp),
                                     strokeWidth = 2.dp,
-                                    color = ElectricIndigo
+                                    color = colors.accent
                                 )
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Text(
-                                    text = "Cooking a 2-line exam hook...",
+                                    text = "Crafting a concise Hinglish memory hook...",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MutedText
+                                    color = colors.textMuted
                                 )
                             }
                         }
@@ -459,15 +708,15 @@ fun HinglishTrickSection(
                             Text(
                                 text = errorMsg,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = RoseAccent
+                                color = colors.rose
                             )
                         }
                         activeText != null -> {
                             Text(
                                 text = activeText,
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = PrimaryText,
-                                lineHeight = 20.sp
+                                color = colors.textPrimary,
+                                lineHeight = 21.sp
                             )
                         }
                     }
@@ -485,15 +734,15 @@ fun NumericKeypad(
     onBackspace: () -> Unit,
     onSubmit: () -> Unit
 ) {
+    val colors = SscTheme.colors
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        // Input Display Bar
         Surface(
-            shape = RoundedCornerShape(10.dp),
-            color = SurfaceCard,
-            border = BorderStroke(1.dp, if (currentInput.isNotEmpty()) ElectricIndigo else SubtleBorder),
+            shape = RoundedCornerShape(14.dp),
+            color = colors.surface,
+            border = BorderStroke(1.2.dp, if (currentInput.isNotEmpty()) colors.accent else colors.border),
             modifier = Modifier.fillMaxWidth()
         ) {
             Box(
@@ -507,7 +756,7 @@ fun NumericKeypad(
                     fontFamily = JetBrainsMonoFontFamily,
                     fontSize = 24.sp,
                     fontWeight = FontWeight.Bold,
-                    color = if (currentInput.isNotEmpty()) PrimaryText else DimText
+                    color = if (currentInput.isNotEmpty()) colors.textPrimary else colors.textDim
                 )
             }
         }
@@ -525,12 +774,13 @@ fun NumericKeypad(
                 row.forEach { digit ->
                     Surface(
                         onClick = { if (enabled) onDigit(digit) },
-                        shape = RoundedCornerShape(10.dp),
-                        color = ElevatedSurface,
-                        border = BorderStroke(1.dp, SubtleBorder),
+                        shape = RoundedCornerShape(13.dp),
+                        color = colors.surface,
+                        border = BorderStroke(1.dp, colors.border),
+                        shadowElevation = if (colors.isDark) 0.dp else 2.dp,
                         modifier = Modifier
                             .weight(1f)
-                            .height(52.dp)
+                            .height(54.dp)
                             .testTag("keypad_$digit")
                     ) {
                         Box(contentAlignment = Alignment.Center) {
@@ -539,7 +789,7 @@ fun NumericKeypad(
                                 fontFamily = JetBrainsMonoFontFamily,
                                 fontSize = 20.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = PrimaryText
+                                color = colors.textPrimary
                             )
                         }
                     }
@@ -547,37 +797,37 @@ fun NumericKeypad(
             }
         }
 
-        // Bottom row: Backspace, 0, Enter
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Surface(
                 onClick = { if (enabled) onBackspace() },
-                shape = RoundedCornerShape(10.dp),
-                color = SurfaceCard,
-                border = BorderStroke(1.dp, SubtleBorder),
+                shape = RoundedCornerShape(13.dp),
+                color = colors.surfaceElevated,
+                border = BorderStroke(1.dp, colors.border),
                 modifier = Modifier
                     .weight(1f)
-                    .height(52.dp)
+                    .height(54.dp)
                     .testTag("keypad_backspace")
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.Backspace,
                         contentDescription = "Backspace",
-                        tint = MutedText
+                        tint = colors.textMuted
                     )
                 }
             }
             Surface(
                 onClick = { if (enabled) onDigit("0") },
-                shape = RoundedCornerShape(10.dp),
-                color = ElevatedSurface,
-                border = BorderStroke(1.dp, SubtleBorder),
+                shape = RoundedCornerShape(13.dp),
+                color = colors.surface,
+                border = BorderStroke(1.dp, colors.border),
+                shadowElevation = if (colors.isDark) 0.dp else 2.dp,
                 modifier = Modifier
                     .weight(1f)
-                    .height(52.dp)
+                    .height(54.dp)
                     .testTag("keypad_0")
             ) {
                 Box(contentAlignment = Alignment.Center) {
@@ -586,25 +836,25 @@ fun NumericKeypad(
                         fontFamily = JetBrainsMonoFontFamily,
                         fontSize = 20.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = PrimaryText
+                        color = colors.textPrimary
                     )
                 }
             }
             Surface(
                 onClick = { if (enabled && currentInput.isNotEmpty()) onSubmit() },
-                shape = RoundedCornerShape(10.dp),
-                color = if (currentInput.isNotEmpty()) ElectricIndigo else SurfaceCard,
-                border = BorderStroke(1.dp, if (currentInput.isNotEmpty()) ElectricIndigo else SubtleBorder),
+                shape = RoundedCornerShape(13.dp),
+                color = if (currentInput.isNotEmpty()) colors.accent else colors.surfaceElevated,
+                border = BorderStroke(1.dp, if (currentInput.isNotEmpty()) colors.accent else colors.border),
                 modifier = Modifier
                     .weight(1f)
-                    .height(52.dp)
+                    .height(54.dp)
                     .testTag("keypad_enter")
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.KeyboardReturn,
                         contentDescription = "Submit answer",
-                        tint = if (currentInput.isNotEmpty()) PrimaryText else DimText
+                        tint = if (currentInput.isNotEmpty()) colors.onAccent else colors.textDim
                     )
                 }
             }
@@ -625,25 +875,28 @@ fun SessionMissedReview(
     onRestart: () -> Unit,
     onExit: () -> Unit
 ) {
+    val colors = SscTheme.colors
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .padding(horizontal = 18.dp, vertical = 12.dp)
     ) {
-        // Summary Strip
         Surface(
-            shape = RoundedCornerShape(14.dp),
-            color = SurfaceCard,
-            border = BorderStroke(1.dp, SubtleBorder),
+            shape = RoundedCornerShape(20.dp),
+            color = colors.surface,
+            border = BorderStroke(1.dp, colors.border),
+            shadowElevation = if (colors.isDark) 0.dp else 4.dp,
             modifier = Modifier.fillMaxWidth()
         ) {
-            Column(modifier = Modifier.padding(16.dp)) {
+            Column(modifier = Modifier.padding(18.dp)) {
                 Text(
-                    text = "$drillTitle — Session Complete",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = PrimaryText
+                    text = "$drillTitle — Review",
+                    fontFamily = FrauncesFontFamily,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.textPrimary
                 )
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(14.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
@@ -651,17 +904,17 @@ fun SessionMissedReview(
                     StatCell(
                         label = "ACCURACY",
                         value = if (attempted > 0) "${(correct * 100) / attempted}%" else "—",
-                        accent = EmeraldAccent
+                        accent = colors.emerald
                     )
                     StatCell(
-                        label = "AVG SPEED",
-                        value = avgSeconds?.let { String.format(Locale.US, "%.2fs", it) } ?: "—",
-                        accent = IndigoBright
+                        label = "AVG PACE",
+                        value = avgSeconds?.let { String.format(Locale.US, "%.1fs", it) } ?: "—",
+                        accent = colors.accent
                     )
                     StatCell(
                         label = "MISSED",
                         value = "${missedItems.size}",
-                        accent = if (missedItems.isEmpty()) EmeraldAccent else RoseAccent
+                        accent = if (missedItems.isEmpty()) colors.emerald else colors.rose
                     )
                 }
             }
@@ -671,31 +924,32 @@ fun SessionMissedReview(
 
         if (missedItems.isEmpty()) {
             Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = EmeraldMutedBg,
-                border = BorderStroke(1.dp, EmeraldAccent.copy(alpha = 0.4f)),
+                shape = RoundedCornerShape(18.dp),
+                color = colors.emeraldSoft,
+                border = BorderStroke(1.dp, colors.emerald.copy(alpha = 0.45f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
-                    modifier = Modifier.padding(16.dp),
+                    modifier = Modifier.padding(18.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
                         imageVector = Icons.Default.CheckCircle,
                         contentDescription = null,
-                        tint = EmeraldAccent
+                        tint = colors.emerald,
+                        modifier = Modifier.size(26.dp)
                     )
                     Spacer(modifier = Modifier.width(12.dp))
                     Column {
                         Text(
-                            text = "Flawless Run — Zero Misses",
+                            text = "Clean Run — Zero Misses",
                             style = MaterialTheme.typography.titleMedium,
-                            color = EmeraldAccent
+                            color = colors.emerald
                         )
                         Text(
-                            text = "Every single item answered cleanly. Crank up the 3s timer next!",
+                            text = "Every question solved cleanly. Try a 15s or 30s timed pace when ready.",
                             style = MaterialTheme.typography.bodySmall,
-                            color = PrimaryText
+                            color = colors.textPrimary
                         )
                     }
                 }
@@ -703,70 +957,89 @@ fun SessionMissedReview(
             Spacer(modifier = Modifier.weight(1f))
         } else {
             Text(
-                text = "MISSED ITEMS ONLY (${missedItems.size})",
+                text = "MISSED ITEMS (${missedItems.size})",
                 fontFamily = JetBrainsMonoFontFamily,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
-                color = RoseAccent,
+                color = colors.rose,
                 modifier = Modifier.padding(bottom = 8.dp)
             )
 
             LazyColumn(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
                 contentPadding = PaddingValues(bottom = 12.dp)
             ) {
                 itemsIndexed(missedItems) { idx, item ->
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = SurfaceCard,
-                        border = BorderStroke(1.dp, SubtleBorder),
+                        shape = RoundedCornerShape(16.dp),
+                        color = colors.surface,
+                        border = BorderStroke(1.dp, colors.border),
+                        shadowElevation = if (colors.isDark) 0.dp else 2.dp,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Column(modifier = Modifier.padding(14.dp)) {
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            item.examTag?.let { tag ->
+                                Text(
+                                    text = tag,
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = colors.gold,
+                                    modifier = Modifier.padding(bottom = 4.dp)
+                                )
+                            }
                             Text(
                                 text = item.prompt.replace("\n", " · "),
                                 style = MaterialTheme.typography.titleSmall,
-                                color = PrimaryText
+                                color = colors.textPrimary
                             )
-                            Spacer(modifier = Modifier.height(6.dp))
+                            Spacer(modifier = Modifier.height(8.dp))
                             Row(
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Surface(
                                     shape = RoundedCornerShape(6.dp),
-                                    color = RoseMutedBg
+                                    color = colors.roseSoft
                                 ) {
                                     Text(
                                         text = "You: ${item.userAnswer}",
                                         fontFamily = JetBrainsMonoFontFamily,
                                         fontSize = 11.sp,
-                                        color = RoseAccent,
+                                        color = colors.rose,
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                     )
                                 }
                                 Surface(
                                     shape = RoundedCornerShape(6.dp),
-                                    color = EmeraldMutedBg
+                                    color = colors.emeraldSoft
                                 ) {
                                     Text(
                                         text = "Ans: ${item.correctAnswer}",
                                         fontFamily = JetBrainsMonoFontFamily,
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = EmeraldAccent,
+                                        color = colors.emerald,
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                     )
                                 }
                             }
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                text = item.explanation,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MutedText
-                            )
                             Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = "Shortcut: ${item.shortcut}",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.accentBright
+                            )
+                            Spacer(modifier = Modifier.height(3.dp))
+                            Text(
+                                text = item.solutionSteps,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.textMuted,
+                                lineHeight = 18.sp
+                            )
+                            Spacer(modifier = Modifier.height(10.dp))
                             HinglishTrickSection(
                                 itemKey = "${item.aiKey}_rev_$idx",
                                 itemPrompt = item.aiPayload,
@@ -783,17 +1056,17 @@ fun SessionMissedReview(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 8.dp),
+                .padding(top = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             OutlinedButton(
                 onClick = onExit,
-                shape = RoundedCornerShape(10.dp),
-                border = BorderStroke(1.dp, SubtleBorder),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = PrimaryText),
+                shape = RoundedCornerShape(13.dp),
+                border = BorderStroke(1.dp, colors.border),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.textPrimary),
                 modifier = Modifier
                     .weight(1f)
-                    .height(48.dp)
+                    .height(50.dp)
                     .testTag("review_dashboard_button")
             ) {
                 Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -802,19 +1075,19 @@ fun SessionMissedReview(
             }
             Button(
                 onClick = onRestart,
-                shape = RoundedCornerShape(10.dp),
+                shape = RoundedCornerShape(13.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = ElectricIndigo,
-                    contentColor = PrimaryText
+                    containerColor = colors.accent,
+                    contentColor = colors.onAccent
                 ),
                 modifier = Modifier
                     .weight(1f)
-                    .height(48.dp)
+                    .height(50.dp)
                     .testTag("review_restart_button")
             ) {
                 Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("New Sprint")
+                Text("Practice Again")
             }
         }
     }
@@ -822,18 +1095,19 @@ fun SessionMissedReview(
 
 @Composable
 private fun StatCell(label: String, value: String, accent: Color) {
+    val colors = SscTheme.colors
     Column {
         Text(
             text = label,
             fontFamily = JetBrainsMonoFontFamily,
             fontSize = 10.sp,
-            color = MutedText
+            color = colors.textMuted
         )
-        Spacer(modifier = Modifier.height(2.dp))
+        Spacer(modifier = Modifier.height(3.dp))
         Text(
             text = value,
             fontFamily = JetBrainsMonoFontFamily,
-            fontSize = 20.sp,
+            fontSize = 22.sp,
             fontWeight = FontWeight.Bold,
             color = accent
         )
@@ -847,20 +1121,21 @@ fun ModeFilterChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val colors = SscTheme.colors
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(8.dp),
-        color = if (selected) IndigoMutedBg else SurfaceCard,
-        border = BorderStroke(1.dp, if (selected) ElectricIndigo else SubtleBorder),
+        shape = RoundedCornerShape(10.dp),
+        color = if (selected) colors.accentSoft else colors.surface,
+        border = BorderStroke(1.dp, if (selected) colors.accent else colors.border),
+        shadowElevation = if (!colors.isDark && !selected) 1.dp else 0.dp,
         modifier = modifier
     ) {
         Text(
             text = label,
-            fontFamily = JetBrainsMonoFontFamily,
-            fontSize = 11.sp,
+            style = MaterialTheme.typography.labelMedium,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            color = if (selected) IndigoBright else MutedText,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+            color = if (selected) colors.accentBright else colors.textMuted,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
         )
     }
 }

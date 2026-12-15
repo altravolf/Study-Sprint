@@ -12,22 +12,22 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
@@ -35,6 +35,8 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FlipCameraAndroid
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Replay
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Style
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -46,6 +48,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -59,6 +62,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -78,39 +83,33 @@ import com.example.data.FlashcardCategory
 import com.example.ui.HinglishUiState
 import com.example.ui.components.HinglishTrickSection
 import com.example.ui.components.ModeFilterChip
-import com.example.ui.theme.AmberAccent
-import com.example.ui.theme.DimText
-import com.example.ui.theme.ElectricIndigo
-import com.example.ui.theme.ElevatedSurface
-import com.example.ui.theme.EmeraldAccent
-import com.example.ui.theme.EmeraldMutedBg
-import com.example.ui.theme.IndigoBright
-import com.example.ui.theme.IndigoMutedBg
+import com.example.ui.theme.FrauncesFontFamily
 import com.example.ui.theme.JetBrainsMonoFontFamily
-import com.example.ui.theme.MutedText
-import com.example.ui.theme.ObsidianBg
-import com.example.ui.theme.PrimaryText
-import com.example.ui.theme.RoseAccent
-import com.example.ui.theme.RoseMutedBg
-import com.example.ui.theme.SubtleBorder
-import com.example.ui.theme.SurfaceCard
+import com.example.ui.theme.SscTheme
 import java.util.Locale
 
 @Composable
 fun FlashcardScreen(
     allCards: List<Flashcard>,
+    masteredIds: Set<String>,
     hinglishState: HinglishUiState,
     aiCache: Map<String, String>,
     onRequestHinglish: (String, String) -> Unit,
     onResetHinglish: () -> Unit,
+    onMarkMastered: (String, Boolean) -> Unit,
+    onResetCategoryMastery: (FlashcardCategory) -> Unit,
     onAddSingleCard: (String, String, FlashcardCategory) -> Unit,
     onImportBulkJson: (String, FlashcardCategory) -> Result<Int>,
     onRecordBestPace: (DrillId, Double) -> Unit,
     onExit: () -> Unit
 ) {
+    val colors = SscTheme.colors
     BackHandler { onExit() }
 
     var selectedCategory by remember { mutableStateOf(FlashcardCategory.IDIOMS) }
+    var onlyUnmastered by remember { mutableStateOf(true) }
+    var isQuickSkimList by remember { mutableStateOf(false) }
+
     val deckQueue = remember { mutableStateListOf<Flashcard>() }
     var clearedCount by remember { mutableIntStateOf(0) }
     var requeuedCount by remember { mutableIntStateOf(0) }
@@ -120,23 +119,35 @@ fun FlashcardScreen(
     var totalCardMs by remember { mutableLongStateOf(0L) }
     var reviewedActions by remember { mutableIntStateOf(0) }
 
-    fun loadCategoryDeck(cat: FlashcardCategory, source: List<Flashcard> = allCards) {
+    val categoryCards = remember(allCards, selectedCategory) {
+        allCards.filter { it.category == selectedCategory }
+    }
+    val masteredInCategory = remember(categoryCards, masteredIds) {
+        categoryCards.count { it.id in masteredIds }
+    }
+
+    fun loadCategoryDeck(
+        cat: FlashcardCategory,
+        filterUnmastered: Boolean = onlyUnmastered,
+        source: List<Flashcard> = allCards
+    ) {
         onResetHinglish()
         selectedCategory = cat
+        onlyUnmastered = filterUnmastered
+        val base = source.filter { it.category == cat }
+        val filtered = if (filterUnmastered) base.filter { it.id !in masteredIds } else base
         deckQueue.clear()
-        deckQueue.addAll(source.filter { it.category == cat }.shuffled())
+        deckQueue.addAll(filtered.shuffled())
         clearedCount = 0
         requeuedCount = 0
         isFlipped = false
         cardStartMs = System.currentTimeMillis()
     }
 
-    // Initial deck load
     LaunchedEffect(selectedCategory) {
-        loadCategoryDeck(selectedCategory, allCards)
+        loadCategoryDeck(selectedCategory, onlyUnmastered, allCards)
     }
 
-    // If user adds custom cards to current category, inject newly added ones at front
     LaunchedEffect(allCards.size) {
         val currentIds = deckQueue.map { it.id }.toSet()
         val newCustom = allCards.filter { it.isCustom && it.category == selectedCategory && it.id !in currentIds }
@@ -147,27 +158,43 @@ fun FlashcardScreen(
 
     val currentCard = deckQueue.firstOrNull()
 
-    fun handleForgot() {
+    fun handleAgain() {
         val card = deckQueue.firstOrNull() ?: return
         val elapsed = (System.currentTimeMillis() - cardStartMs).coerceAtLeast(100L)
         totalCardMs += elapsed
         reviewedActions++
         onResetHinglish()
+        onMarkMastered(card.id, false)
         deckQueue.removeAt(0)
-        // Re-queue 3–5 cards later so it resurfaces quickly in this session
-        val insertAt = minOf(deckQueue.size, 4)
+        val insertAt = minOf(deckQueue.size, 2)
         deckQueue.add(insertAt, card)
         requeuedCount++
         isFlipped = false
         cardStartMs = System.currentTimeMillis()
     }
 
-    fun handleKnow() {
-        if (deckQueue.isEmpty()) return
+    fun handleHard() {
+        val card = deckQueue.firstOrNull() ?: return
         val elapsed = (System.currentTimeMillis() - cardStartMs).coerceAtLeast(100L)
         totalCardMs += elapsed
         reviewedActions++
         onResetHinglish()
+        onMarkMastered(card.id, false)
+        deckQueue.removeAt(0)
+        val insertAt = minOf(deckQueue.size, 6)
+        deckQueue.add(insertAt, card)
+        requeuedCount++
+        isFlipped = false
+        cardStartMs = System.currentTimeMillis()
+    }
+
+    fun handleGotIt() {
+        val card = deckQueue.firstOrNull() ?: return
+        val elapsed = (System.currentTimeMillis() - cardStartMs).coerceAtLeast(100L)
+        totalCardMs += elapsed
+        reviewedActions++
+        onResetHinglish()
+        onMarkMastered(card.id, true)
         deckQueue.removeAt(0)
         clearedCount++
         isFlipped = false
@@ -178,8 +205,8 @@ fun FlashcardScreen(
     }
 
     val focusRequester = remember { FocusRequester() }
-    LaunchedEffect(showAddDialog) {
-        if (!showAddDialog) runCatching { focusRequester.requestFocus() }
+    LaunchedEffect(showAddDialog, isQuickSkimList) {
+        if (!showAddDialog && !isQuickSkimList) runCatching { focusRequester.requestFocus() }
     }
 
     val density = LocalDensity.current.density
@@ -192,60 +219,103 @@ fun FlashcardScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(ObsidianBg)
+            .background(colors.bg)
             .focusRequester(focusRequester)
             .focusable()
             .onPreviewKeyEvent { ev ->
-                if (ev.type != KeyEventType.KeyDown || showAddDialog || currentCard == null) {
+                if (ev.type != KeyEventType.KeyDown || showAddDialog || isQuickSkimList || currentCard == null) {
                     return@onPreviewKeyEvent false
                 }
                 when (ev.key) {
                     Key.Spacebar -> { isFlipped = !isFlipped; true }
-                    Key.DirectionLeft -> { handleForgot(); true }
-                    Key.DirectionRight -> { handleKnow(); true }
+                    Key.DirectionLeft, Key.One, Key.NumPad1 -> { handleAgain(); true }
+                    Key.Two, Key.NumPad2 -> { handleHard(); true }
+                    Key.DirectionRight, Key.Three, Key.NumPad3 -> { handleGotIt(); true }
                     else -> false
                 }
             },
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // Custom Header with "+ Add / JSON" button
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+                .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(
+            Surface(
                 onClick = onExit,
-                modifier = Modifier.minimumInteractiveComponentSize().testTag("flashcard_back_button")
+                shape = CircleShape,
+                color = colors.surface,
+                border = BorderStroke(1.dp, colors.border),
+                shadowElevation = if (colors.isDark) 0.dp else 2.dp,
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .size(40.dp)
+                    .testTag("flashcard_back_button")
             ) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = PrimaryText)
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = colors.textPrimary, modifier = Modifier.size(19.dp))
+                }
             }
+
+            Spacer(modifier = Modifier.width(10.dp))
+
             Text(
                 text = "Flip Deck",
-                style = MaterialTheme.typography.titleMedium,
-                color = PrimaryText,
+                fontFamily = FrauncesFontFamily,
+                fontSize = 19.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = colors.textPrimary,
                 modifier = Modifier.weight(1f)
             )
+
+            Surface(
+                onClick = { isQuickSkimList = !isQuickSkimList },
+                shape = RoundedCornerShape(10.dp),
+                color = if (isQuickSkimList) colors.goldSoft else colors.surface,
+                border = BorderStroke(1.dp, if (isQuickSkimList) colors.goldBorder else colors.border),
+                modifier = Modifier.testTag("toggle_quick_skim_list")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = if (isQuickSkimList) Icons.Default.Style else Icons.AutoMirrored.Filled.ViewList,
+                        contentDescription = "Toggle Quick-Skim List View",
+                        tint = if (isQuickSkimList) colors.gold else colors.textPrimary,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Text(
+                        text = if (isQuickSkimList) "Flip" else "Skim",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = if (isQuickSkimList) colors.gold else colors.textPrimary
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.width(6.dp))
+
             Surface(
                 onClick = { showAddDialog = true },
-                shape = RoundedCornerShape(9.dp),
-                color = IndigoMutedBg,
-                border = BorderStroke(1.dp, ElectricIndigo.copy(alpha = 0.6f)),
+                shape = RoundedCornerShape(10.dp),
+                color = colors.accentSoft,
+                border = BorderStroke(1.dp, colors.accent.copy(alpha = 0.4f)),
                 modifier = Modifier.testTag("add_import_cards_button")
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Default.Add, contentDescription = "Add or bulk import JSON", tint = IndigoBright, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
+                    Icon(Icons.Default.Add, contentDescription = "Add or bulk import JSON", tint = colors.accentBright, modifier = Modifier.size(15.dp))
+                    Spacer(modifier = Modifier.width(3.dp))
                     Text(
-                        text = "Add / JSON",
-                        fontFamily = JetBrainsMonoFontFamily,
-                        fontSize = 11.sp,
+                        text = "Add",
+                        style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
-                        color = IndigoBright
+                        color = colors.accentBright
                     )
                 }
             }
@@ -254,13 +324,12 @@ fun FlashcardScreen(
         Column(
             modifier = Modifier
                 .weight(1f)
-                .widthIn(max = 600.dp)
+                .widthIn(max = 620.dp)
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .padding(horizontal = 18.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Category Selector
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -272,303 +341,497 @@ fun FlashcardScreen(
                     ModeFilterChip(
                         label = "${cat.label} ($count)",
                         selected = cat == selectedCategory,
-                        onClick = { loadCategoryDeck(cat, allCards) },
+                        onClick = { loadCategoryDeck(cat, onlyUnmastered, allCards) },
                         modifier = Modifier.testTag("deck_cat_${cat.name.lowercase()}")
                     )
                 }
             }
 
-            // Session Progress Strip
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = "REMAINING: ${deckQueue.size}",
-                    fontFamily = JetBrainsMonoFontFamily,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = PrimaryText
-                )
-                Text(
-                    text = "CLEARED: $clearedCount  ·  RE-QUEUED: $requeuedCount",
-                    fontFamily = JetBrainsMonoFontFamily,
-                    fontSize = 11.sp,
-                    color = MutedText
-                )
-                if (reviewedActions > 0) {
-                    val pace = (totalCardMs.toDouble() / reviewedActions) / 1000.0
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    ModeFilterChip(
+                        label = "To Review (${categoryCards.size - masteredInCategory})",
+                        selected = onlyUnmastered,
+                        onClick = { loadCategoryDeck(selectedCategory, true, allCards) },
+                        modifier = Modifier.testTag("filter_to_review")
+                    )
+                    ModeFilterChip(
+                        label = "All (${categoryCards.size})",
+                        selected = !onlyUnmastered,
+                        onClick = { loadCategoryDeck(selectedCategory, false, allCards) },
+                        modifier = Modifier.testTag("filter_all_cards")
+                    )
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = if (masteredInCategory == categoryCards.size && categoryCards.isNotEmpty()) colors.emeraldSoft else colors.surface,
+                    border = BorderStroke(1.dp, if (masteredInCategory > 0) colors.emerald.copy(alpha = 0.45f) else colors.border)
+                ) {
                     Text(
-                        text = String.format(Locale.US, "%.1fs/c", pace),
+                        text = "Mastered $masteredInCategory/${categoryCards.size}",
                         fontFamily = JetBrainsMonoFontFamily,
-                        fontSize = 11.sp,
-                        color = AmberAccent
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (masteredInCategory > 0) colors.emerald else colors.textMuted,
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
                     )
                 }
             }
 
-            if (currentCard == null) {
-                // Deck Cleared State
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = EmeraldMutedBg,
-                    border = BorderStroke(1.dp, EmeraldAccent.copy(alpha = 0.5f)),
-                    modifier = Modifier.fillMaxWidth()
+            if (isQuickSkimList) {
+                val skimList = if (onlyUnmastered) categoryCards.filter { it.id !in masteredIds } else categoryCards
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(28.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.CheckCircle,
-                            contentDescription = "Deck cleared",
-                            tint = EmeraldAccent,
-                            modifier = Modifier.size(44.dp)
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Text(
-                            text = "${selectedCategory.label} Cleared!",
-                            style = MaterialTheme.typography.headlineSmall,
-                            color = EmeraldAccent
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = "$clearedCount cards locked in · $requeuedCount re-queued during session.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = PrimaryText,
-                            textAlign = TextAlign.Center
-                        )
-                        Spacer(modifier = Modifier.height(18.dp))
-                        Button(
-                            onClick = { loadCategoryDeck(selectedCategory, allCards) },
-                            shape = RoundedCornerShape(10.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = ElectricIndigo, contentColor = PrimaryText)
+                    Text(
+                        text = "QUICK-SKIM CHEAT LIST (${skimList.size})",
+                        fontFamily = JetBrainsMonoFontFamily,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.gold
+                    )
+                    if (masteredInCategory > 0) {
+                        TextButton(
+                            onClick = {
+                                onResetCategoryMastery(selectedCategory)
+                                loadCategoryDeck(selectedCategory, onlyUnmastered, allCards)
+                            }
                         ) {
-                            Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Reshuffle Deck")
+                            Text("Reset Mastery", style = MaterialTheme.typography.labelMedium, color = colors.textMuted)
+                        }
+                    }
+                }
+
+                if (skimList.isEmpty()) {
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = colors.emeraldSoft,
+                        border = BorderStroke(1.dp, colors.emerald.copy(alpha = 0.45f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(22.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                text = "Every card in ${selectedCategory.label} is mastered!",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = colors.emerald
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = "Switch to 'All' above to revise them or Reset Mastery to study fresh.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.textPrimary,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    }
+                } else {
+                    skimList.forEach { card ->
+                        val isMastered = card.id in masteredIds
+                        Surface(
+                            shape = RoundedCornerShape(15.dp),
+                            color = colors.surface,
+                            border = BorderStroke(1.dp, if (isMastered) colors.emerald.copy(alpha = 0.45f) else colors.border),
+                            shadowElevation = if (colors.isDark) 0.dp else 2.dp,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 15.dp, vertical = 13.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = card.front,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = colors.textPrimary
+                                    )
+                                    Spacer(modifier = Modifier.height(3.dp))
+                                    Text(
+                                        text = card.back,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = colors.textMuted,
+                                        lineHeight = 18.sp
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Surface(
+                                    onClick = { onMarkMastered(card.id, !isMastered) },
+                                    shape = CircleShape,
+                                    color = if (isMastered) colors.emeraldSoft else colors.surfaceElevated,
+                                    border = BorderStroke(1.dp, if (isMastered) colors.emerald else colors.border)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Check,
+                                        contentDescription = if (isMastered) "Mark unmastered" else "Mark mastered",
+                                        tint = if (isMastered) colors.emerald else colors.textDim,
+                                        modifier = Modifier.padding(8.dp).size(16.dp)
+                                    )
+                                }
+                            }
                         }
                     }
                 }
             } else {
-                // 3D Flip Card
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(270.dp)
-                        .graphicsLayer {
-                            rotationY = rotation
-                            cameraDistance = 12f * density
-                        }
-                        .clickable { isFlipped = !isFlipped }
-                        .testTag("flashcard_3d_card")
-                ) {
-                    if (rotation <= 90f) {
-                        // FRONT FACE
-                        Surface(
-                            shape = RoundedCornerShape(18.dp),
-                            color = SurfaceCard,
-                            border = BorderStroke(1.dp, SubtleBorder),
-                            modifier = Modifier.fillMaxSize()
-                        ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(22.dp),
-                                verticalArrangement = Arrangement.SpaceBetween,
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Surface(
-                                        shape = RoundedCornerShape(6.dp),
-                                        color = IndigoMutedBg
-                                    ) {
-                                        Text(
-                                            text = currentCard.tag.ifEmpty { selectedCategory.label }.uppercase(),
-                                            fontFamily = JetBrainsMonoFontFamily,
-                                            fontSize = 10.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = IndigoBright,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                        )
-                                    }
-                                    Text(
-                                        text = "FRONT",
-                                        fontFamily = JetBrainsMonoFontFamily,
-                                        fontSize = 10.sp,
-                                        color = DimText
-                                    )
-                                }
-
-                                Text(
-                                    text = currentCard.front,
-                                    style = MaterialTheme.typography.headlineSmall,
-                                    color = PrimaryText,
-                                    textAlign = TextAlign.Center,
-                                    lineHeight = 30.sp
-                                )
-
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(
-                                        imageVector = Icons.Default.FlipCameraAndroid,
-                                        contentDescription = "Tap to flip",
-                                        tint = DimText,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = "Tap card or press [Space] to flip",
-                                        fontFamily = JetBrainsMonoFontFamily,
-                                        fontSize = 11.sp,
-                                        color = DimText
-                                    )
-                                }
-                            }
-                        }
-                    } else {
-                        // BACK FACE (mirrored 180° horizontally so text reads properly)
-                        Surface(
-                            shape = RoundedCornerShape(18.dp),
-                            color = ElevatedSurface,
-                            border = BorderStroke(1.5.dp, ElectricIndigo.copy(alpha = 0.7f)),
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .graphicsLayer { rotationY = 180f }
-                        ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(22.dp),
-                                verticalArrangement = Arrangement.SpaceBetween,
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Text(
-                                        text = currentCard.front,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MutedText,
-                                        maxLines = 1,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    Text(
-                                        text = "ANSWER",
-                                        fontFamily = JetBrainsMonoFontFamily,
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = EmeraldAccent
-                                    )
-                                }
-
-                                Text(
-                                    text = currentCard.back,
-                                    style = MaterialTheme.typography.titleLarge,
-                                    color = PrimaryText,
-                                    textAlign = TextAlign.Center,
-                                    lineHeight = 28.sp
-                                )
-
-                                Text(
-                                    text = "[←] Forgot (Re-queue)   ·   [→] Know (Clear)",
-                                    fontFamily = JetBrainsMonoFontFamily,
-                                    fontSize = 10.sp,
-                                    color = DimText
-                                )
-                            }
-                        }
-                    }
-                }
-
-                // Forgot / Know Primary Action Row
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Surface(
-                        onClick = { handleForgot() },
-                        shape = RoundedCornerShape(13.dp),
-                        color = RoseMutedBg,
-                        border = BorderStroke(1.2.dp, RoseAccent.copy(alpha = 0.7f)),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(60.dp)
-                            .testTag("flashcard_forgot_button")
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxSize(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center
-                        ) {
-                            Icon(Icons.Default.Replay, contentDescription = "Forgot, re-queue card", tint = RoseAccent, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Column {
-                                Text(
-                                    text = "Forgot",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = RoseAccent
-                                )
-                                Text(
-                                    text = "Re-queue [←]",
-                                    fontFamily = JetBrainsMonoFontFamily,
-                                    fontSize = 10.sp,
-                                    color = MutedText
-                                )
-                            }
-                        }
-                    }
-
-                    Surface(
-                        onClick = { handleKnow() },
-                        shape = RoundedCornerShape(13.dp),
-                        color = EmeraldMutedBg,
-                        border = BorderStroke(1.2.dp, EmeraldAccent.copy(alpha = 0.7f)),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(60.dp)
-                            .testTag("flashcard_know_button")
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxSize(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center
-                        ) {
-                            Icon(Icons.Default.Check, contentDescription = "Know, clear card", tint = EmeraldAccent, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Column {
-                                Text(
-                                    text = "Know",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = EmeraldAccent
-                                )
-                                Text(
-                                    text = "Clear [→]",
-                                    fontFamily = JetBrainsMonoFontFamily,
-                                    fontSize = 10.sp,
-                                    color = MutedText
-                                )
-                            }
-                        }
+                    Text(
+                        text = "QUEUE: ${deckQueue.size}",
+                        fontFamily = JetBrainsMonoFontFamily,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.textPrimary
+                    )
+                    Text(
+                        text = "GOT IT: $clearedCount  ·  RE-QUEUED: $requeuedCount",
+                        fontFamily = JetBrainsMonoFontFamily,
+                        fontSize = 11.sp,
+                        color = colors.textMuted
+                    )
+                    if (reviewedActions > 0) {
+                        val pace = (totalCardMs.toDouble() / reviewedActions) / 1000.0
+                        Text(
+                            text = String.format(Locale.US, "%.1fs/c", pace),
+                            fontFamily = JetBrainsMonoFontFamily,
+                            fontSize = 11.sp,
+                            color = colors.gold
+                        )
                     }
                 }
 
-                // On-demand Gemini Hinglish Trick button directly on Flashcard
-                val aiKey = "fc_${currentCard.id}"
-                HinglishTrickSection(
-                    itemKey = aiKey,
-                    itemPrompt = "SSC ${selectedCategory.label} flashcard memory hook: '${currentCard.front}' means '${currentCard.back}'",
-                    hinglishState = hinglishState,
-                    cachedText = aiCache[aiKey],
-                    onRequestTrick = onRequestHinglish
-                )
+                if (currentCard == null) {
+                    Surface(
+                        shape = RoundedCornerShape(22.dp),
+                        color = colors.emeraldSoft,
+                        border = BorderStroke(1.dp, colors.emerald.copy(alpha = 0.5f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(28.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.CheckCircle,
+                                contentDescription = "Deck cleared",
+                                tint = colors.emerald,
+                                modifier = Modifier.size(46.dp)
+                            )
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Text(
+                                text = "${selectedCategory.label} Cleared!",
+                                style = MaterialTheme.typography.headlineSmall,
+                                color = colors.emerald
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = "Mastered $masteredInCategory/${categoryCards.size} cards in this deck.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.textPrimary,
+                                textAlign = TextAlign.Center
+                            )
+                            Spacer(modifier = Modifier.height(18.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                OutlinedButton(
+                                    onClick = {
+                                        onResetCategoryMastery(selectedCategory)
+                                        loadCategoryDeck(selectedCategory, false, allCards)
+                                    },
+                                    shape = RoundedCornerShape(12.dp),
+                                    border = BorderStroke(1.dp, colors.emerald.copy(alpha = 0.6f))
+                                ) {
+                                    Text("Reset Mastery", color = colors.textPrimary)
+                                }
+                                Button(
+                                    onClick = { loadCategoryDeck(selectedCategory, false, allCards) },
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = colors.onAccent)
+                                ) {
+                                    Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Review All")
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    // Luxury 3D Flip Card
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(280.dp)
+                            .graphicsLayer {
+                                rotationY = rotation
+                                cameraDistance = 12f * density
+                            }
+                            .clickable { isFlipped = !isFlipped }
+                            .testTag("flashcard_3d_card")
+                    ) {
+                        if (rotation <= 90f) {
+                            Surface(
+                                shape = RoundedCornerShape(24.dp),
+                                color = colors.surface,
+                                border = BorderStroke(1.dp, colors.border),
+                                shadowElevation = if (colors.isDark) 0.dp else 7.dp,
+                                modifier = Modifier.fillMaxSize()
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(
+                                            Brush.verticalGradient(
+                                                colors = listOf(
+                                                    colors.accent.copy(alpha = if (colors.isDark) 0.12f else 0.05f),
+                                                    Color.Transparent
+                                                )
+                                            )
+                                        )
+                                ) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .padding(24.dp),
+                                        verticalArrangement = Arrangement.SpaceBetween,
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Surface(
+                                                shape = RoundedCornerShape(7.dp),
+                                                color = colors.accentSoft
+                                            ) {
+                                                Text(
+                                                    text = currentCard.tag.ifEmpty { selectedCategory.label }.uppercase(),
+                                                    fontFamily = JetBrainsMonoFontFamily,
+                                                    fontSize = 10.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = colors.accentBright,
+                                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                                                )
+                                            }
+                                            Text(
+                                                text = if (currentCard.id in masteredIds) "MASTERED · FRONT" else "FRONT",
+                                                fontFamily = JetBrainsMonoFontFamily,
+                                                fontSize = 10.sp,
+                                                color = if (currentCard.id in masteredIds) colors.emerald else colors.textDim
+                                            )
+                                        }
+
+                                        Text(
+                                            text = currentCard.front,
+                                            fontFamily = FrauncesFontFamily,
+                                            fontSize = 24.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = colors.textPrimary,
+                                            textAlign = TextAlign.Center,
+                                            lineHeight = 32.sp
+                                        )
+
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(
+                                                imageVector = Icons.Default.FlipCameraAndroid,
+                                                contentDescription = "Tap to flip",
+                                                tint = colors.textDim,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(
+                                                text = "Tap card or press [Space] to reveal",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = colors.textDim
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        } else {
+                            Surface(
+                                shape = RoundedCornerShape(24.dp),
+                                color = colors.surface,
+                                border = BorderStroke(1.5.dp, colors.accent.copy(alpha = 0.65f)),
+                                shadowElevation = if (colors.isDark) 0.dp else 7.dp,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .graphicsLayer { rotationY = 180f }
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(
+                                            Brush.verticalGradient(
+                                                colors = listOf(
+                                                    colors.emerald.copy(alpha = if (colors.isDark) 0.14f else 0.06f),
+                                                    Color.Transparent
+                                                )
+                                            )
+                                        )
+                                ) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .padding(24.dp),
+                                        verticalArrangement = Arrangement.SpaceBetween,
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Text(
+                                                text = currentCard.front,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = colors.textMuted,
+                                                maxLines = 1,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            Text(
+                                                text = "ANSWER",
+                                                fontFamily = JetBrainsMonoFontFamily,
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = colors.emerald
+                                            )
+                                        }
+
+                                        Text(
+                                            text = currentCard.back,
+                                            style = MaterialTheme.typography.titleLarge,
+                                            color = colors.textPrimary,
+                                            textAlign = TextAlign.Center,
+                                            lineHeight = 27.sp
+                                        )
+
+                                        Text(
+                                            text = "[1] Again (+2) · [2] Hard (+6) · [3] Got It",
+                                            fontFamily = JetBrainsMonoFontFamily,
+                                            fontSize = 10.sp,
+                                            color = colors.textDim
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(9.dp)
+                    ) {
+                        Surface(
+                            onClick = { handleAgain() },
+                            shape = RoundedCornerShape(14.dp),
+                            color = colors.roseSoft,
+                            border = BorderStroke(1.dp, colors.rose.copy(alpha = 0.55f)),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(62.dp)
+                                .testTag("flashcard_again_button")
+                        ) {
+                            Column(
+                                modifier = Modifier.fillMaxSize(),
+                                verticalArrangement = Arrangement.Center,
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Default.Replay, contentDescription = "Again", tint = colors.rose, modifier = Modifier.size(15.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("Again", style = MaterialTheme.typography.labelLarge, color = colors.rose)
+                                }
+                                Text(
+                                    text = "+2 cards",
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    fontSize = 10.sp,
+                                    color = colors.textMuted
+                                )
+                            }
+                        }
+
+                        Surface(
+                            onClick = { handleHard() },
+                            shape = RoundedCornerShape(14.dp),
+                            color = colors.goldSoft,
+                            border = BorderStroke(1.dp, colors.goldBorder),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(62.dp)
+                                .testTag("flashcard_hard_button")
+                        ) {
+                            Column(
+                                modifier = Modifier.fillMaxSize(),
+                                verticalArrangement = Arrangement.Center,
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Default.Schedule, contentDescription = "Hard", tint = colors.gold, modifier = Modifier.size(15.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("Hard", style = MaterialTheme.typography.labelLarge, color = colors.gold)
+                                }
+                                Text(
+                                    text = "+6 cards",
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    fontSize = 10.sp,
+                                    color = colors.textMuted
+                                )
+                            }
+                        }
+
+                        Surface(
+                            onClick = { handleGotIt() },
+                            shape = RoundedCornerShape(14.dp),
+                            color = colors.emeraldSoft,
+                            border = BorderStroke(1.dp, colors.emerald.copy(alpha = 0.55f)),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(62.dp)
+                                .testTag("flashcard_got_it_button")
+                        ) {
+                            Column(
+                                modifier = Modifier.fillMaxSize(),
+                                verticalArrangement = Arrangement.Center,
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Default.Check, contentDescription = "Got It", tint = colors.emerald, modifier = Modifier.size(15.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("Got It", style = MaterialTheme.typography.labelLarge, color = colors.emerald)
+                                }
+                                Text(
+                                    text = "Mastered",
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    fontSize = 10.sp,
+                                    color = colors.textMuted
+                                )
+                            }
+                        }
+                    }
+
+                    val aiKey = "fc_${currentCard.id}"
+                    HinglishTrickSection(
+                        itemKey = aiKey,
+                        itemPrompt = "SSC ${selectedCategory.label} flashcard memory hook: '${currentCard.front}' means '${currentCard.back}'",
+                        hinglishState = hinglishState,
+                        cachedText = aiCache[aiKey],
+                        onRequestTrick = onRequestHinglish
+                    )
+                }
             }
         }
     }
@@ -597,7 +860,8 @@ private fun AddOrImportFlashcardsDialog(
     onAddSingle: (String, String, FlashcardCategory) -> Unit,
     onImportJson: (String, FlashcardCategory) -> Result<Int>
 ) {
-    var tabIndex by remember { mutableIntStateOf(0) } // 0 = Single, 1 = Bulk JSON
+    val colors = SscTheme.colors
+    var tabIndex by remember { mutableIntStateOf(0) }
     var chosenCategory by remember { mutableStateOf(defaultCategory) }
     var frontText by remember { mutableStateOf("") }
     var backText by remember { mutableStateOf("") }
@@ -606,14 +870,15 @@ private fun AddOrImportFlashcardsDialog(
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = SurfaceCard,
-            border = BorderStroke(1.dp, SubtleBorder),
+            shape = RoundedCornerShape(22.dp),
+            color = colors.surface,
+            border = BorderStroke(1.dp, colors.border),
+            shadowElevation = 12.dp,
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
                 modifier = Modifier
-                    .padding(18.dp)
+                    .padding(20.dp)
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
@@ -624,15 +889,16 @@ private fun AddOrImportFlashcardsDialog(
                 ) {
                     Text(
                         text = "Add Flashcards",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = PrimaryText
+                        fontFamily = FrauncesFontFamily,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.textPrimary
                     )
                     IconButton(onClick = onDismiss) {
-                        Icon(Icons.Default.Close, contentDescription = "Close dialog", tint = MutedText)
+                        Icon(Icons.Default.Close, contentDescription = "Close dialog", tint = colors.textMuted)
                     }
                 }
 
-                // Mode tabs
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ModeFilterChip(
                         label = "Single Card",
@@ -646,7 +912,6 @@ private fun AddOrImportFlashcardsDialog(
                     )
                 }
 
-                // Category chips
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -663,27 +928,27 @@ private fun AddOrImportFlashcardsDialog(
                 }
 
                 val tfColors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = ElectricIndigo,
-                    unfocusedBorderColor = SubtleBorder,
-                    focusedTextColor = PrimaryText,
-                    unfocusedTextColor = PrimaryText,
-                    cursorColor = ElectricIndigo,
-                    focusedContainerColor = ObsidianBg,
-                    unfocusedContainerColor = ObsidianBg
+                    focusedBorderColor = colors.accent,
+                    unfocusedBorderColor = colors.border,
+                    focusedTextColor = colors.textPrimary,
+                    unfocusedTextColor = colors.textPrimary,
+                    cursorColor = colors.accent,
+                    focusedContainerColor = colors.bg,
+                    unfocusedContainerColor = colors.bg
                 )
 
                 if (tabIndex == 0) {
                     OutlinedTextField(
                         value = frontText,
                         onValueChange = { frontText = it; errorMsg = null },
-                        label = { Text("Front (Prompt / Word / Fact)", color = MutedText) },
+                        label = { Text("Front (Prompt / Word / Fact)", color = colors.textMuted) },
                         colors = tfColors,
                         modifier = Modifier.fillMaxWidth().testTag("single_card_front")
                     )
                     OutlinedTextField(
                         value = backText,
                         onValueChange = { backText = it; errorMsg = null },
-                        label = { Text("Back (Meaning / Answer)", color = MutedText) },
+                        label = { Text("Back (Meaning / Answer)", color = colors.textMuted) },
                         colors = tfColors,
                         minLines = 2,
                         modifier = Modifier.fillMaxWidth().testTag("single_card_back")
@@ -697,7 +962,7 @@ private fun AddOrImportFlashcardsDialog(
                         Text(
                             text = "Paste JSON array:",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MutedText
+                            color = colors.textMuted
                         )
                         TextButton(
                             onClick = {
@@ -708,7 +973,7 @@ private fun AddOrImportFlashcardsDialog(
                                 errorMsg = null
                             }
                         ) {
-                            Text("Insert Sample", fontFamily = JetBrainsMonoFontFamily, fontSize = 11.sp, color = IndigoBright)
+                            Text("Insert Sample", style = MaterialTheme.typography.labelMedium, color = colors.accentBright)
                         }
                     }
                     OutlinedTextField(
@@ -719,7 +984,7 @@ private fun AddOrImportFlashcardsDialog(
                                 text = "[{\"front\":\"...\",\"back\":\"...\"}]",
                                 fontFamily = JetBrainsMonoFontFamily,
                                 fontSize = 12.sp,
-                                color = DimText
+                                color = colors.textDim
                             )
                         },
                         textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = JetBrainsMonoFontFamily),
@@ -734,7 +999,7 @@ private fun AddOrImportFlashcardsDialog(
                     Text(
                         text = err,
                         style = MaterialTheme.typography.bodySmall,
-                        color = RoseAccent
+                        color = colors.rose
                     )
                 }
 
@@ -744,11 +1009,11 @@ private fun AddOrImportFlashcardsDialog(
                 ) {
                     OutlinedButton(
                         onClick = onDismiss,
-                        shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(1.dp, SubtleBorder),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, colors.border),
                         modifier = Modifier.weight(1f)
                     ) {
-                        Text("Cancel", color = MutedText)
+                        Text("Cancel", color = colors.textMuted)
                     }
                     Button(
                         onClick = {
@@ -765,8 +1030,8 @@ private fun AddOrImportFlashcardsDialog(
                                 }
                             }
                         },
-                        shape = RoundedCornerShape(10.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = ElectricIndigo, contentColor = PrimaryText),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = colors.onAccent),
                         modifier = Modifier.weight(1f).testTag("save_flashcard_button")
                     ) {
                         Text(if (tabIndex == 0) "Add Card" else "Import JSON")

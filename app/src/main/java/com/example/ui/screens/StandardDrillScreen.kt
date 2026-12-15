@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
@@ -8,7 +9,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,16 +19,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Dialpad
 import androidx.compose.material.icons.filled.GridView
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -36,6 +34,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -62,38 +61,35 @@ import androidx.compose.ui.unit.sp
 import com.example.data.AlgebraTrigMode
 import com.example.data.AlphabetMode
 import com.example.data.CalcPoolType
+import com.example.data.CheatSheetData
 import com.example.data.DrillId
 import com.example.data.DrillQuestion
 import com.example.data.EnglishData
+import com.example.data.GaPyqData
+import com.example.data.GaPyqTopic
 import com.example.data.MissedItem
 import com.example.data.QuantGenerators
+import com.example.data.QuantPyqData
+import com.example.data.QuantPyqTopic
 import com.example.data.ReasoningGenerators
+import com.example.data.ReasoningPyqData
+import com.example.data.ReasoningPyqTopic
 import com.example.data.SpeedTimer
 import com.example.data.SpellingMode
 import com.example.ui.HinglishUiState
+import com.example.ui.components.DrillCheatSheetModal
 import com.example.ui.components.DrillTopHeader
-import com.example.ui.components.HinglishTrickSection
 import com.example.ui.components.LiveMetricsStrip
 import com.example.ui.components.ModeFilterChip
 import com.example.ui.components.NumericKeypad
 import com.example.ui.components.SessionMissedReview
-import com.example.ui.theme.AmberAccent
-import com.example.ui.theme.DimText
-import com.example.ui.theme.ElectricIndigo
-import com.example.ui.theme.ElevatedSurface
-import com.example.ui.theme.EmeraldAccent
-import com.example.ui.theme.EmeraldMutedBg
-import com.example.ui.theme.IndigoBright
-import com.example.ui.theme.IndigoMutedBg
+import com.example.ui.components.ShortcutFeedbackCard
 import com.example.ui.theme.JetBrainsMonoFontFamily
-import com.example.ui.theme.MutedText
-import com.example.ui.theme.ObsidianBg
-import com.example.ui.theme.PrimaryText
-import com.example.ui.theme.RoseAccent
-import com.example.ui.theme.RoseMutedBg
-import com.example.ui.theme.SubtleBorder
-import com.example.ui.theme.SurfaceCard
+import com.example.ui.theme.PlusJakartaFontFamily
+import com.example.ui.theme.SscTheme
 import kotlinx.coroutines.delay
+
+private const val AUTO_NEXT_PAUSE_MS = 1400L
 
 @Composable
 fun StandardDrillScreen(
@@ -105,9 +101,16 @@ fun StandardDrillScreen(
     onRecordBestAvg: (DrillId, Double) -> Unit,
     onExit: () -> Unit
 ) {
-    BackHandler { onExit() }
+    val colors = SscTheme.colors
+    var showCheatSheet by remember { mutableStateOf(false) }
 
-    // Drill-specific configuration state
+    BackHandler {
+        if (showCheatSheet) showCheatSheet = false else onExit()
+    }
+
+    var quantPyqTopic by remember { mutableStateOf(QuantPyqTopic.ALL) }
+    var reasoningPyqTopic by remember { mutableStateOf(ReasoningPyqTopic.ALL) }
+    var gaPyqTopic by remember { mutableStateOf(GaPyqTopic.ALL) }
     var calcPools by remember { mutableStateOf(CalcPoolType.entries.toSet()) }
     var useKeypadMode by remember { mutableStateOf(false) }
     var includeSuccessive by remember { mutableStateOf(true) }
@@ -115,8 +118,7 @@ fun StandardDrillScreen(
     var alphabetMode by remember { mutableStateOf(AlphabetMode.MIXED) }
     var spellingMode by remember { mutableStateOf(SpellingMode.FIND_CORRECT) }
 
-    // Speed timer & session stats
-    var speedTimer by remember { mutableStateOf(SpeedTimer.FIVE_SEC) }
+    var speedTimer by remember { mutableStateOf(SpeedTimer.OFF) }
     var attempted by remember { mutableIntStateOf(0) }
     var correctCount by remember { mutableIntStateOf(0) }
     var streak by remember { mutableIntStateOf(0) }
@@ -125,42 +127,53 @@ fun StandardDrillScreen(
     var showReview by remember { mutableStateOf(false) }
 
     fun nextQuestion(): DrillQuestion = when (drillId) {
+        DrillId.QUANT_PYQ -> QuantPyqData.generateQuestion(quantPyqTopic)
         DrillId.CALC_CORE -> QuantGenerators.generateCalcCore(calcPools)
         DrillId.FRACTION_PERCENT -> QuantGenerators.generateFractionPercent(includeSuccessive)
         DrillId.ALGEBRA_TRIG -> QuantGenerators.generateAlgebraTrig(algebraTrigMode)
         DrillId.DIVISIBILITY_BLITZ -> QuantGenerators.generateDivisibility()
+        DrillId.REASONING_PYQ -> ReasoningPyqData.generateQuestion(reasoningPyqTopic)
         DrillId.ALPHABET_RANK -> ReasoningGenerators.generateAlphabetQuestion(alphabetMode)
+        DrillId.ERROR_SPOTTING -> EnglishData.generateErrorSpottingQuestion()
         DrillId.SPELLING_TRAP -> EnglishData.generateSpellingQuestion(spellingMode)
         DrillId.PREPOSITION_CLOZE -> EnglishData.generateClozeQuestion()
         DrillId.VOICE_NARRATION -> EnglishData.generateVoiceNarrationQuestion()
-        else -> QuantGenerators.generateCalcCore(calcPools)
+        DrillId.GA_PYQ -> GaPyqData.generateQuestion(gaPyqTopic)
+        else -> QuantPyqData.generateQuestion(quantPyqTopic)
     }
 
     var question by remember(drillId) { mutableStateOf(nextQuestion()) }
-    var questionStartMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var activeElapsedMs by remember { mutableLongStateOf(0L) }
     var selectedAnswer by remember { mutableStateOf<String?>(null) }
     var isAnswered by remember { mutableStateOf(false) }
     var isTimedOut by remember { mutableStateOf(false) }
+    var isHeld by remember { mutableStateOf(false) }
+    var autoNextProgress by remember { mutableFloatStateOf(1f) }
     var keypadInput by remember { mutableStateOf("") }
-    var remainingMs by remember { mutableLongStateOf((speedTimer.seconds ?: 0) * 1000L) }
+
+    val isCurrentCorrect = isAnswered && !isTimedOut &&
+        selectedAnswer.equals(question.correctAnswer, ignoreCase = true)
 
     fun advanceToNext() {
         onResetHinglish()
         question = nextQuestion()
-        questionStartMs = System.currentTimeMillis()
+        activeElapsedMs = 0L
         selectedAnswer = null
         isAnswered = false
         isTimedOut = false
+        isHeld = false
+        autoNextProgress = 1f
         keypadInput = ""
-        remainingMs = (speedTimer.seconds ?: 0) * 1000L
     }
 
     fun submitAnswer(answer: String, timedOut: Boolean = false) {
         if (isAnswered) return
-        val elapsedMs = (System.currentTimeMillis() - questionStartMs).coerceAtLeast(50L)
+        val elapsedMs = activeElapsedMs.coerceAtLeast(100L)
         isAnswered = true
         isTimedOut = timedOut
         selectedAnswer = answer
+        isHeld = false
+        autoNextProgress = 1f
         attempted++
         totalResponseMs += elapsedMs
 
@@ -173,9 +186,11 @@ fun StandardDrillScreen(
             missedItems.add(
                 MissedItem(
                     prompt = question.prompt,
+                    examTag = question.examTag,
                     userAnswer = if (timedOut) "Timeout" else answer,
                     correctAnswer = question.correctAnswer,
-                    explanation = question.explanation,
+                    shortcut = question.shortcut,
+                    solutionSteps = question.solutionSteps,
                     aiKey = question.aiTopicKey,
                     aiPayload = question.aiPromptPayload
                 )
@@ -188,39 +203,42 @@ fun StandardDrillScreen(
         }
     }
 
-    // Auto-advance after 350ms on correct answer
-    LaunchedEffect(question.id, isAnswered, selectedAnswer, isTimedOut) {
-        if (isAnswered && !isTimedOut && selectedAnswer.equals(question.correctAnswer, ignoreCase = true)) {
-            delay(350L)
-            advanceToNext()
-        }
-    }
-
-    // Speed countdown timer
-    LaunchedEffect(question.id, speedTimer, isAnswered, showReview) {
-        val totalSec = speedTimer.seconds
-        if (totalSec == null || isAnswered || showReview) {
-            remainingMs = (totalSec ?: 0) * 1000L
-            return@LaunchedEffect
-        }
-        val totalMs = totalSec * 1000L
-        remainingMs = totalMs
-        val start = System.currentTimeMillis()
-        while (!isAnswered && !showReview) {
-            val elapsed = System.currentTimeMillis() - start
-            val left = (totalMs - elapsed).coerceAtLeast(0L)
-            remainingMs = left
-            if (left == 0L) {
+    LaunchedEffect(question.id, speedTimer, isAnswered, showReview, showCheatSheet) {
+        if (isAnswered || showReview || showCheatSheet) return@LaunchedEffect
+        val limitMs = speedTimer.seconds?.times(1000L)
+        var lastTick = System.currentTimeMillis()
+        while (!isAnswered && !showReview && !showCheatSheet) {
+            delay(50L)
+            val now = System.currentTimeMillis()
+            val dt = (now - lastTick).coerceAtLeast(0L)
+            lastTick = now
+            activeElapsedMs += dt
+            if (limitMs != null && activeElapsedMs >= limitMs) {
+                activeElapsedMs = limitMs
                 submitAnswer(answer = "Timeout", timedOut = true)
                 break
             }
-            delay(40L)
+        }
+    }
+
+    LaunchedEffect(question.id, isAnswered, isCurrentCorrect, isHeld, showCheatSheet) {
+        if (!isAnswered || !isCurrentCorrect || isHeld || showCheatSheet) return@LaunchedEffect
+        val startMs = System.currentTimeMillis()
+        while (!isHeld && !showCheatSheet) {
+            val passed = System.currentTimeMillis() - startMs
+            val frac = (1f - passed.toFloat() / AUTO_NEXT_PAUSE_MS).coerceIn(0f, 1f)
+            autoNextProgress = frac
+            if (passed >= AUTO_NEXT_PAUSE_MS) {
+                advanceToNext()
+                break
+            }
+            delay(30L)
         }
     }
 
     val focusRequester = remember { FocusRequester() }
-    LaunchedEffect(showReview) {
-        if (!showReview) {
+    LaunchedEffect(showReview, showCheatSheet) {
+        if (!showReview && !showCheatSheet) {
             runCatching { focusRequester.requestFocus() }
         }
     }
@@ -231,43 +249,44 @@ fun StandardDrillScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(ObsidianBg)
+            .background(colors.bg)
             .focusRequester(focusRequester)
             .focusable()
             .onPreviewKeyEvent { event ->
-                if (event.type != KeyEventType.KeyDown || showReview) return@onPreviewKeyEvent false
+                if (event.type != KeyEventType.KeyDown || showReview || showCheatSheet) return@onPreviewKeyEvent false
                 if (isAnswered) {
-                    if (event.key == Key.Enter || event.key == Key.NumPadEnter || event.key == Key.Spacebar) {
-                        advanceToNext()
-                        return@onPreviewKeyEvent true
-                    }
-                    return@onPreviewKeyEvent false
-                }
-                when {
-                    question.isBinary -> when (event.key) {
-                        Key.Y, Key.One -> { submitAnswer("YES"); true }
-                        Key.N, Key.Two -> { submitAnswer("NO"); true }
+                    when (event.key) {
+                        Key.Enter, Key.NumPadEnter, Key.Spacebar -> { advanceToNext(); true }
+                        Key.H -> { if (isCurrentCorrect) isHeld = true; true }
                         else -> false
                     }
-                    effectiveKeypad -> {
-                        val digit = keyToDigit(event.key)
-                        when {
-                            digit != null && keypadInput.length < 7 -> { keypadInput += digit; true }
-                            event.key == Key.Backspace && keypadInput.isNotEmpty() -> {
-                                keypadInput = keypadInput.dropLast(1); true
-                            }
-                            (event.key == Key.Enter || event.key == Key.NumPadEnter) && keypadInput.isNotEmpty() -> {
-                                submitAnswer(keypadInput); true
-                            }
+                } else {
+                    when {
+                        question.isBinary -> when (event.key) {
+                            Key.Y, Key.One -> { submitAnswer("YES"); true }
+                            Key.N, Key.Two -> { submitAnswer("NO"); true }
                             else -> false
                         }
-                    }
-                    else -> when (event.key) {
-                        Key.One, Key.NumPad1 -> { question.options.getOrNull(0)?.let { submitAnswer(it) }; true }
-                        Key.Two, Key.NumPad2 -> { question.options.getOrNull(1)?.let { submitAnswer(it) }; true }
-                        Key.Three, Key.NumPad3 -> { question.options.getOrNull(2)?.let { submitAnswer(it) }; true }
-                        Key.Four, Key.NumPad4 -> { question.options.getOrNull(3)?.let { submitAnswer(it) }; true }
-                        else -> false
+                        effectiveKeypad -> {
+                            val digit = keyToDigit(event.key)
+                            when {
+                                digit != null && keypadInput.length < 7 -> { keypadInput += digit; true }
+                                event.key == Key.Backspace && keypadInput.isNotEmpty() -> {
+                                    keypadInput = keypadInput.dropLast(1); true
+                                }
+                                (event.key == Key.Enter || event.key == Key.NumPadEnter) && keypadInput.isNotEmpty() -> {
+                                    submitAnswer(keypadInput); true
+                                }
+                                else -> false
+                            }
+                        }
+                        else -> when (event.key) {
+                            Key.One, Key.NumPad1 -> { question.options.getOrNull(0)?.let { submitAnswer(it) }; true }
+                            Key.Two, Key.NumPad2 -> { question.options.getOrNull(1)?.let { submitAnswer(it) }; true }
+                            Key.Three, Key.NumPad3 -> { question.options.getOrNull(2)?.let { submitAnswer(it) }; true }
+                            Key.Four, Key.NumPad4 -> { question.options.getOrNull(3)?.let { submitAnswer(it) }; true }
+                            else -> false
+                        }
                     }
                 }
             },
@@ -279,10 +298,10 @@ fun StandardDrillScreen(
             onTimerChange = {
                 speedTimer = it
                 if (!isAnswered) {
-                    remainingMs = (it.seconds ?: 0) * 1000L
-                    questionStartMs = System.currentTimeMillis()
+                    activeElapsedMs = 0L
                 }
             },
+            onOpenCheatSheet = if (showReview) null else ({ showCheatSheet = true }),
             canFinish = !showReview && attempted > 0,
             onFinishSession = {
                 if (attempted > 0) {
@@ -323,14 +342,16 @@ fun StandardDrillScreen(
             return@Column
         }
 
-        val timerTotalMs = speedTimer.seconds?.times(1000f)
+        val limitMs = speedTimer.seconds?.times(1000L)
+        val remainingMs = limitMs?.let { (it - activeElapsedMs).coerceAtLeast(0L) }
         LiveMetricsStrip(
             attempted = attempted,
             correct = correctCount,
             streak = streak,
             avgSeconds = avgSeconds,
-            timerFraction = timerTotalMs?.let { remainingMs / it },
-            timerRemainingSec = speedTimer.seconds?.let { remainingMs / 1000.0 }
+            elapsedSec = activeElapsedMs / 1000.0,
+            timerFraction = if (limitMs != null && remainingMs != null) remainingMs.toFloat() / limitMs else null,
+            timerRemainingSec = remainingMs?.let { it / 1000.0 }
         )
 
         Column(
@@ -339,12 +360,17 @@ fun StandardDrillScreen(
                 .widthIn(max = 620.dp)
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(horizontal = 18.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Drill-specific compact configuration bar
             DrillModeControls(
                 drillId = drillId,
+                quantPyqTopic = quantPyqTopic,
+                onSelectQuantPyqTopic = { quantPyqTopic = it; advanceToNext() },
+                reasoningPyqTopic = reasoningPyqTopic,
+                onSelectReasoningPyqTopic = { reasoningPyqTopic = it; advanceToNext() },
+                gaPyqTopic = gaPyqTopic,
+                onSelectGaPyqTopic = { gaPyqTopic = it; advanceToNext() },
                 calcPools = calcPools,
                 onToggleCalcPool = { pool ->
                     val next = if (pool in calcPools && calcPools.size > 1) calcPools - pool else calcPools + pool
@@ -378,36 +404,65 @@ fun StandardDrillScreen(
                 }
             )
 
-            // Main Question Card
+            // Elevated Editorial Question Card
+            val cardBorder by animateColorAsState(
+                targetValue = when {
+                    !isAnswered -> colors.border
+                    isCurrentCorrect -> colors.emerald
+                    else -> colors.rose
+                },
+                label = "qCardBorder"
+            )
             Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = SurfaceCard,
-                border = BorderStroke(
-                    1.dp,
-                    when {
-                        !isAnswered -> SubtleBorder
-                        !isTimedOut && selectedAnswer.equals(question.correctAnswer, ignoreCase = true) -> EmeraldAccent
-                        else -> RoseAccent
-                    }
-                ),
+                shape = RoundedCornerShape(22.dp),
+                color = colors.surface,
+                border = BorderStroke(if (isAnswered) 1.5.dp else 1.dp, cardBorder),
+                shadowElevation = if (colors.isDark) 0.dp else 5.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 26.dp),
+                        .padding(horizontal = 22.dp, vertical = 26.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    question.subLabel?.let { sub ->
-                        Text(
-                            text = sub,
-                            fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = IndigoBright,
-                            letterSpacing = 0.8.sp
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
+                    if (question.subLabel != null || question.examTag != null) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            question.subLabel?.let { sub ->
+                                Text(
+                                    text = sub,
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = colors.accentBright,
+                                    letterSpacing = 0.7.sp
+                                )
+                            }
+                            if (question.subLabel != null && question.examTag != null) {
+                                Spacer(modifier = Modifier.width(8.dp))
+                            }
+                            question.examTag?.let { tag ->
+                                Surface(
+                                    shape = RoundedCornerShape(6.dp),
+                                    color = colors.goldSoft,
+                                    border = BorderStroke(1.dp, colors.goldBorder)
+                                ) {
+                                    Text(
+                                        text = tag,
+                                        fontFamily = JetBrainsMonoFontFamily,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = colors.gold,
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(14.dp))
                     }
 
                     if (question.highlightText != null) {
@@ -418,11 +473,11 @@ fun StandardDrillScreen(
                     } else {
                         Text(
                             text = question.prompt,
-                            fontFamily = if (question.isMonoPrompt) JetBrainsMonoFontFamily else MaterialTheme.typography.headlineSmall.fontFamily,
-                            fontSize = if (question.isMonoPrompt) 28.sp else 19.sp,
-                            lineHeight = if (question.isMonoPrompt) 36.sp else 27.sp,
+                            fontFamily = if (question.isMonoPrompt) JetBrainsMonoFontFamily else PlusJakartaFontFamily,
+                            fontSize = if (question.isMonoPrompt) 26.sp else 18.sp,
+                            lineHeight = if (question.isMonoPrompt) 35.sp else 26.sp,
                             fontWeight = FontWeight.Bold,
-                            color = PrimaryText,
+                            color = colors.textPrimary,
                             textAlign = TextAlign.Center
                         )
                     }
@@ -466,27 +521,35 @@ fun StandardDrillScreen(
                     )
                 }
                 else -> {
+                    val optionLetters = listOf("A", "B", "C", "D")
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         question.options.forEachIndexed { idx, opt ->
                             val isCorrectOpt = opt == question.correctAnswer
                             val isSelected = selectedAnswer == opt
-                            val bg = when {
-                                !isAnswered -> ElevatedSurface
-                                isCorrectOpt -> EmeraldMutedBg
-                                isSelected -> RoseMutedBg
-                                else -> SurfaceCard
-                            }
-                            val border = when {
-                                !isAnswered -> SubtleBorder
-                                isCorrectOpt -> EmeraldAccent
-                                isSelected -> RoseAccent
-                                else -> SubtleBorder.copy(alpha = 0.5f)
-                            }
+                            val bg by animateColorAsState(
+                                targetValue = when {
+                                    !isAnswered -> colors.surface
+                                    isCorrectOpt -> colors.emeraldSoft
+                                    isSelected -> colors.roseSoft
+                                    else -> colors.surface
+                                },
+                                label = "optBg"
+                            )
+                            val border by animateColorAsState(
+                                targetValue = when {
+                                    !isAnswered -> colors.border
+                                    isCorrectOpt -> colors.emerald
+                                    isSelected -> colors.rose
+                                    else -> colors.border.copy(alpha = 0.5f)
+                                },
+                                label = "optBorder"
+                            )
                             Surface(
                                 onClick = { if (!isAnswered) submitAnswer(opt) },
-                                shape = RoundedCornerShape(12.dp),
+                                shape = RoundedCornerShape(15.dp),
                                 color = bg,
                                 border = BorderStroke(if (isAnswered && (isCorrectOpt || isSelected)) 1.5.dp else 1.dp, border),
+                                shadowElevation = if (!colors.isDark && !isAnswered) 2.dp else 0.dp,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("drill_option_${idx + 1}")
@@ -494,42 +557,46 @@ fun StandardDrillScreen(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 14.dp, vertical = 15.dp),
+                                        .padding(horizontal = 15.dp, vertical = 15.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Surface(
-                                        shape = RoundedCornerShape(6.dp),
-                                        color = ObsidianBg,
-                                        border = BorderStroke(1.dp, SubtleBorder),
-                                        modifier = Modifier.size(26.dp)
+                                        shape = CircleShape,
+                                        color = when {
+                                            isAnswered && isCorrectOpt -> colors.emerald
+                                            isAnswered && isSelected -> colors.rose
+                                            else -> colors.surfaceElevated
+                                        },
+                                        modifier = Modifier.size(30.dp)
                                     ) {
                                         Box(contentAlignment = Alignment.Center) {
                                             Text(
-                                                text = "${idx + 1}",
+                                                text = optionLetters.getOrElse(idx) { "${idx + 1}" },
                                                 fontFamily = JetBrainsMonoFontFamily,
                                                 fontSize = 12.sp,
                                                 fontWeight = FontWeight.Bold,
-                                                color = MutedText
+                                                color = if (isAnswered && (isCorrectOpt || isSelected)) colors.onAccent else colors.textMuted
                                             )
                                         }
                                     }
-                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Spacer(modifier = Modifier.width(13.dp))
                                     Text(
                                         text = opt,
-                                        fontFamily = if (question.isMonoPrompt) JetBrainsMonoFontFamily else MaterialTheme.typography.titleMedium.fontFamily,
-                                        fontSize = if (question.isMonoPrompt) 18.sp else 15.sp,
+                                        fontFamily = if (question.isMonoPrompt) JetBrainsMonoFontFamily else PlusJakartaFontFamily,
+                                        fontSize = if (question.isMonoPrompt) 17.sp else 14.5.sp,
+                                        lineHeight = 20.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         color = when {
-                                            isAnswered && isCorrectOpt -> EmeraldAccent
-                                            isAnswered && isSelected -> RoseAccent
-                                            else -> PrimaryText
+                                            isAnswered && isCorrectOpt -> colors.emerald
+                                            isAnswered && isSelected -> colors.rose
+                                            else -> colors.textPrimary
                                         },
                                         modifier = Modifier.weight(1f)
                                     )
                                     if (isAnswered && isCorrectOpt) {
-                                        Icon(Icons.Default.Check, contentDescription = "Correct", tint = EmeraldAccent, modifier = Modifier.size(18.dp))
+                                        Icon(Icons.Default.Check, contentDescription = "Correct", tint = colors.emerald, modifier = Modifier.size(19.dp))
                                     } else if (isAnswered && isSelected) {
-                                        Icon(Icons.Default.Close, contentDescription = "Wrong", tint = RoseAccent, modifier = Modifier.size(18.dp))
+                                        Icon(Icons.Default.Close, contentDescription = "Wrong", tint = colors.rose, modifier = Modifier.size(19.dp))
                                     }
                                 }
                             }
@@ -538,83 +605,44 @@ fun StandardDrillScreen(
                 }
             }
 
-            // Post-answer feedback panel (always shown on error/timeout so user reads 1-line rule & optional Hinglish Trick)
-            if (isAnswered && (isTimedOut || !selectedAnswer.equals(question.correctAnswer, ignoreCase = true))) {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = RoseMutedBg,
-                    border = BorderStroke(1.dp, RoseAccent.copy(alpha = 0.5f)),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.padding(14.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = if (isTimedOut) "TIME UP" else "INCORRECT",
-                                fontFamily = JetBrainsMonoFontFamily,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = RoseAccent
-                            )
-                            Text(
-                                text = "Ans: ${question.correctAnswer}",
-                                fontFamily = JetBrainsMonoFontFamily,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = EmeraldAccent
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = question.explanation,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = PrimaryText
-                        )
-                    }
-                }
-
-                HinglishTrickSection(
-                    itemKey = question.aiTopicKey,
-                    itemPrompt = question.aiPromptPayload,
+            if (isAnswered) {
+                ShortcutFeedbackCard(
+                    isCorrect = isCurrentCorrect,
+                    isTimedOut = isTimedOut,
+                    isHeld = isHeld,
+                    autoNextProgress = autoNextProgress,
+                    correctAnswer = question.correctAnswer,
+                    shortcut = question.shortcut,
+                    solutionSteps = question.solutionSteps,
+                    aiKey = question.aiTopicKey,
+                    aiPayload = question.aiPromptPayload,
                     hinglishState = hinglishState,
-                    cachedText = aiCache[question.aiTopicKey],
-                    onRequestTrick = onRequestHinglish
+                    cachedAiText = aiCache[question.aiTopicKey],
+                    onHold = { isHeld = true },
+                    onRequestHinglish = onRequestHinglish,
+                    onNext = { advanceToNext() }
                 )
-
-                Button(
-                    onClick = { advanceToNext() },
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = ElectricIndigo,
-                        contentColor = PrimaryText
-                    ),
-                    contentPadding = PaddingValues(vertical = 14.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("drill_next_button")
-                ) {
-                    Text(
-                        text = "Next Question",
-                        style = MaterialTheme.typography.labelLarge
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
             }
         }
+    }
+
+    if (showCheatSheet) {
+        DrillCheatSheetModal(
+            cheatSheet = CheatSheetData.forDrill(drillId),
+            onDismiss = { showCheatSheet = false }
+        )
     }
 }
 
 @Composable
 private fun DrillModeControls(
     drillId: DrillId,
+    quantPyqTopic: QuantPyqTopic,
+    onSelectQuantPyqTopic: (QuantPyqTopic) -> Unit,
+    reasoningPyqTopic: ReasoningPyqTopic,
+    onSelectReasoningPyqTopic: (ReasoningPyqTopic) -> Unit,
+    gaPyqTopic: GaPyqTopic,
+    onSelectGaPyqTopic: (GaPyqTopic) -> Unit,
     calcPools: Set<CalcPoolType>,
     onToggleCalcPool: (CalcPoolType) -> Unit,
     useKeypadMode: Boolean,
@@ -628,40 +656,83 @@ private fun DrillModeControls(
     spellingMode: SpellingMode,
     onSelectSpellingMode: (SpellingMode) -> Unit
 ) {
+    val colors = SscTheme.colors
     val scrollState = rememberScrollState()
     when (drillId) {
+        DrillId.QUANT_PYQ -> {
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(scrollState),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                QuantPyqTopic.entries.forEach { topic ->
+                    ModeFilterChip(
+                        label = topic.label,
+                        selected = topic == quantPyqTopic,
+                        onClick = { onSelectQuantPyqTopic(topic) },
+                        modifier = Modifier.testTag("quant_topic_${topic.name.lowercase()}")
+                    )
+                }
+            }
+        }
+        DrillId.REASONING_PYQ -> {
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(scrollState),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                ReasoningPyqTopic.entries.forEach { topic ->
+                    ModeFilterChip(
+                        label = topic.label,
+                        selected = topic == reasoningPyqTopic,
+                        onClick = { onSelectReasoningPyqTopic(topic) },
+                        modifier = Modifier.testTag("reasoning_topic_${topic.name.lowercase()}")
+                    )
+                }
+            }
+        }
+        DrillId.GA_PYQ -> {
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(scrollState),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                GaPyqTopic.entries.forEach { topic ->
+                    ModeFilterChip(
+                        label = topic.label,
+                        selected = topic == gaPyqTopic,
+                        onClick = { onSelectGaPyqTopic(topic) },
+                        modifier = Modifier.testTag("ga_topic_${topic.name.lowercase()}")
+                    )
+                }
+            }
+        }
         DrillId.CALC_CORE -> {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(scrollState),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.fillMaxWidth().horizontalScroll(scrollState),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Surface(
                     onClick = onToggleKeypad,
-                    shape = RoundedCornerShape(8.dp),
-                    color = if (useKeypadMode) AmberAccent.copy(alpha = 0.2f) else ElevatedSurface,
-                    border = BorderStroke(1.dp, if (useKeypadMode) AmberAccent else SubtleBorder),
+                    shape = RoundedCornerShape(10.dp),
+                    color = if (useKeypadMode) colors.goldSoft else colors.surface,
+                    border = BorderStroke(1.dp, if (useKeypadMode) colors.gold else colors.border),
                     modifier = Modifier.testTag("toggle_keypad_mode")
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 7.dp),
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
                             imageVector = if (useKeypadMode) Icons.Default.Dialpad else Icons.Default.GridView,
                             contentDescription = "Toggle keypad or 4-option tap mode",
-                            tint = if (useKeypadMode) AmberAccent else MutedText,
+                            tint = if (useKeypadMode) colors.gold else colors.textMuted,
                             modifier = Modifier.size(14.dp)
                         )
                         Spacer(modifier = Modifier.width(5.dp))
                         Text(
                             text = if (useKeypadMode) "Keypad" else "4-Tap",
-                            fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 11.sp,
+                            style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
-                            color = if (useKeypadMode) AmberAccent else PrimaryText
+                            color = if (useKeypadMode) colors.gold else colors.textPrimary
                         )
                     }
                 }
@@ -704,24 +775,21 @@ private fun DrillModeControls(
         }
         DrillId.ALPHABET_RANK -> {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(scrollState),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                modifier = Modifier.fillMaxWidth().horizontalScroll(scrollState),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Surface(
                     onClick = onToggleKeypad,
-                    shape = RoundedCornerShape(8.dp),
-                    color = if (useKeypadMode) AmberAccent.copy(alpha = 0.2f) else ElevatedSurface,
-                    border = BorderStroke(1.dp, if (useKeypadMode) AmberAccent else SubtleBorder)
+                    shape = RoundedCornerShape(10.dp),
+                    color = if (useKeypadMode) colors.goldSoft else colors.surface,
+                    border = BorderStroke(1.dp, if (useKeypadMode) colors.gold else colors.border)
                 ) {
                     Text(
                         text = if (useKeypadMode) "Keypad" else "4-Tap",
-                        fontFamily = JetBrainsMonoFontFamily,
-                        fontSize = 11.sp,
+                        style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
-                        color = if (useKeypadMode) AmberAccent else PrimaryText,
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 7.dp)
+                        color = if (useKeypadMode) colors.gold else colors.textPrimary,
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp)
                     )
                 }
                 AlphabetMode.entries.forEach { m ->
@@ -753,12 +821,13 @@ private fun DrillModeControls(
 
 @Composable
 private fun HighlightedPromptText(fullText: String, highlight: String) {
+    val colors = SscTheme.colors
     val idx = fullText.indexOf(highlight)
     if (idx < 0) {
         Text(
             text = fullText,
             style = MaterialTheme.typography.titleLarge,
-            color = PrimaryText,
+            color = colors.textPrimary,
             textAlign = TextAlign.Center
         )
         return
@@ -767,8 +836,8 @@ private fun HighlightedPromptText(fullText: String, highlight: String) {
         append(fullText.substring(0, idx))
         withStyle(
             SpanStyle(
-                color = IndigoBright,
-                background = IndigoMutedBg,
+                color = colors.accentBright,
+                background = colors.accentSoft,
                 fontWeight = FontWeight.Bold
             )
         ) {
@@ -780,7 +849,7 @@ private fun HighlightedPromptText(fullText: String, highlight: String) {
         text = annotated,
         style = MaterialTheme.typography.titleLarge,
         lineHeight = 28.sp,
-        color = PrimaryText,
+        color = colors.textPrimary,
         textAlign = TextAlign.Center
     )
 }
@@ -795,24 +864,26 @@ private fun BinaryOptionButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val colors = SscTheme.colors
     val bg = when {
-        !isAnswered -> ElevatedSurface
-        isCorrectTarget -> EmeraldMutedBg
-        isSelected -> RoseMutedBg
-        else -> SurfaceCard
+        !isAnswered -> colors.surface
+        isCorrectTarget -> colors.emeraldSoft
+        isSelected -> colors.roseSoft
+        else -> colors.surface
     }
     val border = when {
-        !isAnswered -> SubtleBorder
-        isCorrectTarget -> EmeraldAccent
-        isSelected -> RoseAccent
-        else -> SubtleBorder
+        !isAnswered -> colors.border
+        isCorrectTarget -> colors.emerald
+        isSelected -> colors.rose
+        else -> colors.border
     }
     Surface(
         onClick = { if (!isAnswered) onClick() },
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(16.dp),
         color = bg,
         border = BorderStroke(1.5.dp, border),
-        modifier = modifier.height(74.dp)
+        shadowElevation = if (!colors.isDark && !isAnswered) 3.dp else 0.dp,
+        modifier = modifier.height(78.dp)
     ) {
         Column(
             modifier = Modifier.fillMaxSize(),
@@ -825,16 +896,16 @@ private fun BinaryOptionButton(
                 fontSize = 22.sp,
                 fontWeight = FontWeight.Bold,
                 color = when {
-                    isAnswered && isCorrectTarget -> EmeraldAccent
-                    isAnswered && isSelected -> RoseAccent
-                    else -> PrimaryText
+                    isAnswered && isCorrectTarget -> colors.emerald
+                    isAnswered && isSelected -> colors.rose
+                    else -> colors.textPrimary
                 }
             )
             Text(
                 text = "Key [$shortcut]",
                 fontFamily = JetBrainsMonoFontFamily,
                 fontSize = 10.sp,
-                color = DimText
+                color = colors.textDim
             )
         }
     }

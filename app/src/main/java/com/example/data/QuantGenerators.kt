@@ -7,8 +7,14 @@ import kotlin.random.Random
 enum class CalcPoolType(val label: String) {
     SQUARES("Squares 13–40"),
     CUBES("Cubes 6–25"),
-    TABLES("Tables 13–29"),
+    TABLES("Tables 13–25"),
     TRIPLETS("Triplets")
+}
+
+enum class TableMaxRange(val maxTable: Int, val chipLabel: String) {
+    UP_TO_25(25, "Max 25"),
+    UP_TO_30(30, "Expand → 30"),
+    UP_TO_40(40, "Expand → 40")
 }
 
 enum class AlgebraTrigMode(val label: String) {
@@ -51,7 +57,10 @@ object QuantGenerators {
         }
     }
 
-    fun generateCalcCore(enabledPools: Set<CalcPoolType>): DrillQuestion {
+    fun generateCalcCore(
+        enabledPools: Set<CalcPoolType>,
+        tablesMax: Int = 25
+    ): DrillQuestion {
         val active = if (enabledPools.isEmpty()) setOf(CalcPoolType.SQUARES) else enabledPools
         val chosen = active.random()
         return when (chosen) {
@@ -111,8 +120,9 @@ object QuantGenerators {
                 )
             }
             CalcPoolType.TABLES -> {
-                // Exam-grade tables: 13..29 × 3..9 (skips ×1, ×2, and trivial 12)
-                val a = Random.nextInt(13, 30)
+                // Default tables up to 25 (13..25 × 3..9), expandable up to 30 or 40
+                val upper = tablesMax.coerceIn(13, 40)
+                val a = Random.nextInt(13, upper + 1)
                 val b = Random.nextInt(3, 10)
                 val ans = a * b
                 val options = numericDistractors(ans, spread = a, lastDigitHint = false)
@@ -121,7 +131,7 @@ object QuantGenerators {
                 DrillQuestion(
                     id = "tb_${a}x$b",
                     prompt = "$a × $b = ?",
-                    subLabel = "TABLE (13–29)",
+                    subLabel = "TABLE (13–$upper)",
                     examTag = "DI SPEED",
                     options = options,
                     correctAnswer = ans.toString(),

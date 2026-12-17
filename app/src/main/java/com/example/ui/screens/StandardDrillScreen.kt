@@ -63,6 +63,7 @@ import com.example.data.AlphabetMode
 import com.example.data.CalcPoolType
 import com.example.data.CheatSheetData
 import com.example.data.DrillId
+import com.example.data.TableMaxRange
 import com.example.data.DrillQuestion
 import com.example.data.EnglishData
 import com.example.data.GaPyqData
@@ -112,6 +113,8 @@ fun StandardDrillScreen(
     var reasoningPyqTopic by remember { mutableStateOf(ReasoningPyqTopic.ALL) }
     var gaPyqTopic by remember { mutableStateOf(GaPyqTopic.ALL) }
     var calcPools by remember { mutableStateOf(CalcPoolType.entries.toSet()) }
+    var tableRange by remember { mutableStateOf(TableMaxRange.UP_TO_25) }
+    var tablesExpandOpen by remember { mutableStateOf(false) }
     var useKeypadMode by remember { mutableStateOf(false) }
     var includeSuccessive by remember { mutableStateOf(true) }
     var algebraTrigMode by remember { mutableStateOf(AlgebraTrigMode.MIXED) }
@@ -128,7 +131,7 @@ fun StandardDrillScreen(
 
     fun nextQuestion(): DrillQuestion = when (drillId) {
         DrillId.QUANT_PYQ -> QuantPyqData.generateQuestion(quantPyqTopic)
-        DrillId.CALC_CORE -> QuantGenerators.generateCalcCore(calcPools)
+        DrillId.CALC_CORE -> QuantGenerators.generateCalcCore(calcPools, tableRange.maxTable)
         DrillId.FRACTION_PERCENT -> QuantGenerators.generateFractionPercent(includeSuccessive)
         DrillId.ALGEBRA_TRIG -> QuantGenerators.generateAlgebraTrig(algebraTrigMode)
         DrillId.DIVISIBILITY_BLITZ -> QuantGenerators.generateDivisibility()
@@ -376,6 +379,19 @@ fun StandardDrillScreen(
                     val next = if (pool in calcPools && calcPools.size > 1) calcPools - pool else calcPools + pool
                     calcPools = next
                     advanceToNext()
+                },
+                tableRange = tableRange,
+                tablesExpandOpen = tablesExpandOpen,
+                onOpenTablesExpand = { tablesExpandOpen = true },
+                onSelectTableRange = { range ->
+                    val changed = tableRange != range
+                    tableRange = range
+                    if (range == TableMaxRange.UP_TO_25) {
+                        tablesExpandOpen = false
+                    }
+                    if (changed) {
+                        advanceToNext()
+                    }
                 },
                 useKeypadMode = useKeypadMode,
                 onToggleKeypad = {
@@ -645,6 +661,10 @@ private fun DrillModeControls(
     onSelectGaPyqTopic: (GaPyqTopic) -> Unit,
     calcPools: Set<CalcPoolType>,
     onToggleCalcPool: (CalcPoolType) -> Unit,
+    tableRange: TableMaxRange,
+    tablesExpandOpen: Boolean,
+    onOpenTablesExpand: () -> Unit,
+    onSelectTableRange: (TableMaxRange) -> Unit,
     useKeypadMode: Boolean,
     onToggleKeypad: () -> Unit,
     includeSuccessive: Boolean,
@@ -705,44 +725,94 @@ private fun DrillModeControls(
             }
         }
         DrillId.CALC_CORE -> {
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(scrollState),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Surface(
-                    onClick = onToggleKeypad,
-                    shape = RoundedCornerShape(10.dp),
-                    color = if (useKeypadMode) colors.goldSoft else colors.surface,
-                    border = BorderStroke(1.dp, if (useKeypadMode) colors.gold else colors.border),
-                    modifier = Modifier.testTag("toggle_keypad_mode")
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(scrollState),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                    Surface(
+                        onClick = onToggleKeypad,
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (useKeypadMode) colors.goldSoft else colors.surface,
+                        border = BorderStroke(1.dp, if (useKeypadMode) colors.gold else colors.border),
+                        modifier = Modifier.testTag("toggle_keypad_mode")
                     ) {
-                        Icon(
-                            imageVector = if (useKeypadMode) Icons.Default.Dialpad else Icons.Default.GridView,
-                            contentDescription = "Toggle keypad or 4-option tap mode",
-                            tint = if (useKeypadMode) colors.gold else colors.textMuted,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Spacer(modifier = Modifier.width(5.dp))
-                        Text(
-                            text = if (useKeypadMode) "Keypad" else "4-Tap",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = if (useKeypadMode) colors.gold else colors.textPrimary
+                        Row(
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = if (useKeypadMode) Icons.Default.Dialpad else Icons.Default.GridView,
+                                contentDescription = "Toggle keypad or 4-option tap mode",
+                                tint = if (useKeypadMode) colors.gold else colors.textMuted,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(modifier = Modifier.width(5.dp))
+                            Text(
+                                text = if (useKeypadMode) "Keypad" else "4-Tap",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = if (useKeypadMode) colors.gold else colors.textPrimary
+                            )
+                        }
+                    }
+                    CalcPoolType.entries.forEach { pool ->
+                        val checked = pool in calcPools
+                        val poolLabel = if (pool == CalcPoolType.TABLES) {
+                            "Tables 13–${tableRange.maxTable}"
+                        } else {
+                            pool.label
+                        }
+                        ModeFilterChip(
+                            label = (if (checked) "✓ " else "") + poolLabel,
+                            selected = checked,
+                            onClick = { onToggleCalcPool(pool) },
+                            modifier = Modifier.testTag("calc_pool_${pool.name.lowercase()}")
                         )
                     }
                 }
-                CalcPoolType.entries.forEach { pool ->
-                    val checked = pool in calcPools
-                    ModeFilterChip(
-                        label = (if (checked) "✓ " else "") + pool.label,
-                        selected = checked,
-                        onClick = { onToggleCalcPool(pool) }
-                    )
+                if (CalcPoolType.TABLES in calcPools) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "TABLES CAP",
+                            fontFamily = JetBrainsMonoFontFamily,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.textDim,
+                            letterSpacing = 0.6.sp
+                        )
+                        if (!tablesExpandOpen && tableRange == TableMaxRange.UP_TO_25) {
+                            ModeFilterChip(
+                                label = "✓ Max 25",
+                                selected = true,
+                                onClick = onOpenTablesExpand,
+                                modifier = Modifier.testTag("tables_cap_25")
+                            )
+                            ModeFilterChip(
+                                label = "Expand > 25 ▸",
+                                selected = false,
+                                onClick = onOpenTablesExpand,
+                                modifier = Modifier.testTag("tables_expand_toggle")
+                            )
+                        } else {
+                            TableMaxRange.entries.forEach { range ->
+                                val active = range == tableRange
+                                ModeFilterChip(
+                                    label = (if (active) "✓ " else "") + range.chipLabel,
+                                    selected = active,
+                                    onClick = { onSelectTableRange(range) },
+                                    modifier = Modifier.testTag("tables_cap_${range.maxTable}")
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }

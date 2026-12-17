@@ -31,7 +31,7 @@ enum class DrillId(
     ),
     CALC_CORE(
         title = "Calculation Core (Exam Grade)",
-        subtitle = "Squares 13–40, Cubes 6–25, Tables 13–29, Triplets",
+        subtitle = "Squares 13–40, Cubes 6–25, Tables 13–25 (expandable), Triplets",
         subject = Subject.QUANT,
         badge = "MATH"
     ),

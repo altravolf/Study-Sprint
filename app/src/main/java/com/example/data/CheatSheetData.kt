@@ -110,6 +110,15 @@ object CheatSheetData {
                 )
             ),
             CheatSheetSection(
+                "TABLES ANCHORS (13–25)",
+                listOf(
+                    CheatSheetRow("13× · 14× · 16×", "13×7=91, 13×8=104 | 14×6=84, 14×7=98 | 16×7=112"),
+                    CheatSheetRow("17× · 18× · 19×", "17×6=102, 17×8=136 | 18×7=126 | 19×7=133, 19×8=152"),
+                    CheatSheetRow("21× · 23× · 24×", "21×8=168 | 23×6=138, 23×7=161 | 24×6=144, 24×7=168"),
+                    CheatSheetRow("25× Split Rule", "25 × n = (100 × n) / 4  (Expand >25 in drill filters)")
+                )
+            ),
+            CheatSheetSection(
                 "TOP SSC PYTHAGOREAN TRIPLETS",
                 listOf(
                     CheatSheetRow("Must-Know Primitives", "(3,4,5) · (5,12,13) · (7,24,25) · (8,15,17)"),
